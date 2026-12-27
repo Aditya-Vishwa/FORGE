@@ -186,5 +186,9 @@ data class NotificationPrefEntity(
     val description: String,
     val enabled: Boolean = true,
     val hour: Int = 8,
-    val minute: Int = 0
+    val minute: Int = 0,
+    val daysMask: Int = 127,
+    val vibrate: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val highPriority: Boolean = false
 )

@@ -1,6 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,19 +17,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DailyChallengeTaskEntity
+import com.example.notifications.ForgeAlarmScheduler
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
+import java.util.Locale
 
 @Composable
 fun ChallengesScreen(
@@ -29,12 +46,52 @@ fun ChallengesScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tasks by viewModel.challengeTasks.collectAsStateWithLifecycle()
     val selectedDay by viewModel.selectedChallengeDay.collectAsStateWithLifecycle()
 
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<DailyChallengeTaskEntity?>(null) }
     var showCreateChallengeDialog by remember { mutableStateOf(false) }
+
+    var hasNotif by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var canExactAlarm by remember {
+        mutableStateOf(ForgeAlarmScheduler.canScheduleExact(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                val nowExact = ForgeAlarmScheduler.canScheduleExact(context)
+                if (nowExact != canExactAlarm) {
+                    canExactAlarm = nowExact
+                    if (nowExact) viewModel.rescheduleAllTaskReminders(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotif = granted
+        if (granted) {
+            viewModel.rescheduleAllTaskReminders(context)
+            viewModel.postMessage("Notifications enabled — task reminders scheduled")
+        } else {
+            viewModel.postMessage("Notifications denied — enable in App Permissions for task alerts")
+        }
+    }
 
     val availableDays = remember(tasks) {
         tasks.map { it.dayNumber }.distinct().sorted().ifEmpty { listOf(0, 1, 2, 3) }
@@ -54,7 +111,7 @@ fun ChallengesScreen(
         item {
             ForgeTopBar(
                 title = "Daily Challenges",
-                subtitle = "Day $selectedDay Protocol · Customizable habits",
+                subtitle = "Day $selectedDay Protocol · Notification alarms active",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showCreateChallengeDialog = true }) {
@@ -65,6 +122,53 @@ fun ChallengesScreen(
                     }
                 }
             )
+        }
+
+        if (!hasNotif || !canExactAlarm) {
+            item {
+                ForgeCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = ForgeRedContainer,
+                    borderColor = ForgeWarningColor
+                ) {
+                    if (!hasNotif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Text(
+                            "Allow notifications so your Daily Challenge task reminders pop up at your scheduled time.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ForgePrimaryButton(
+                            text = "Allow Notifications",
+                            icon = Icons.Default.NotificationsActive,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        )
+                    }
+                    if (!canExactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (!hasNotif) Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Enable Exact Alarms so task reminders trigger right on the minute.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ForgeOutlinedButton(
+                            text = "Enable Exact Alarms",
+                            icon = Icons.Default.Alarm,
+                            borderColor = ForgeWarningColor,
+                            contentColor = ForgeWarningColor,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
+                            }
+                        )
+                    }
+                }
+            }
         }
 
         // Day selector strip
@@ -137,7 +241,10 @@ fun ChallengesScreen(
 
         items(dayTasks, key = { it.id }) { task ->
             ForgeCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("challenge_task_${task.id}"),
+                onClick = { editingTask = task },
                 borderColor = if (task.isCompleted) ForgeDarkRed else ForgeBorder,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
@@ -154,19 +261,40 @@ fun ChallengesScreen(
                             color = if (task.isCompleted) ForgeGrey else ForgeWhite,
                             textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                         )
-                        if (task.reminderTime.isNotBlank() || task.frequency != "Daily") {
-                            Text(
-                                text = listOf(task.frequency, task.reminderTime.takeIf { it.isNotBlank() }?.let { "Reminder $it" })
-                                    .filterNotNull().joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ForgeRedBright
-                            )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (task.reminderTime.isNotBlank()) {
+                                Icon(
+                                    Icons.Default.NotificationsActive,
+                                    contentDescription = "Reminder set",
+                                    tint = ForgeRedBright,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "${task.reminderTime} · ${task.frequency}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ForgeRedBright
+                                )
+                            } else {
+                                Text(
+                                    text = "${task.frequency} · Tap to set reminder",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ForgeGreyDim
+                                )
+                            }
                         }
                     }
                     IconButton(onClick = { editingTask = task }) {
-                        Icon(Icons.Default.Edit, "Edit task", tint = ForgeGrey)
+                        Icon(
+                            imageVector = if (task.reminderTime.isNotBlank()) Icons.Default.Alarm else Icons.Default.Edit,
+                            contentDescription = "Edit task & reminder",
+                            tint = if (task.reminderTime.isNotBlank()) ForgeRedBright else ForgeGrey
+                        )
                     }
-                    IconButton(onClick = { viewModel.deleteChallengeTask(task) }) {
+                    IconButton(onClick = { viewModel.deleteChallengeTask(context, task) }) {
                         Icon(Icons.Default.DeleteOutline, "Delete task", tint = ForgeGreyDim)
                     }
                 }
@@ -178,62 +306,60 @@ fun ChallengesScreen(
                 text = "Add Task to Day $selectedDay",
                 icon = Icons.Default.Add,
                 modifier = Modifier.fillMaxWidth(),
+                testTag = "add_challenge_task_button",
                 onClick = { showAddTaskDialog = true }
             )
         }
     }
 
     if (showAddTaskDialog) {
-        var title by remember { mutableStateOf("") }
-        var freq by remember { mutableStateOf("Daily") }
-        var reminder by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddTaskDialog = false },
-            containerColor = ForgeCharcoal,
-            title = { Text("ADD CHALLENGE TASK", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task Title") }, singleLine = true)
-                    OutlinedTextField(value = freq, onValueChange = { freq = it }, label = { Text("Frequency (Daily / Weekly)") }, singleLine = true)
-                    OutlinedTextField(value = reminder, onValueChange = { reminder = it }, label = { Text("Reminder Time (e.g. 07:00)") }, singleLine = true)
+        ChallengeTaskEditorDialog(
+            dialogTitle = "ADD CHALLENGE TASK",
+            initialTitle = "",
+            initialFrequency = "Daily",
+            initialReminderTime = "",
+            onDismiss = { showAddTaskDialog = false },
+            onTest = { testTitle ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.sendTaskTestNotification(context, selectedDay, testTitle)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (title.isNotBlank()) {
-                        viewModel.addChallengeTask(selectedDay, title, freq.ifBlank { "Daily" }, reminder)
-                        showAddTaskDialog = false
-                    }
-                }) { Text("ADD", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
-            },
-            dismissButton = { TextButton(onClick = { showAddTaskDialog = false }) { Text("CANCEL", color = ForgeGrey) } }
+            onSave = { title, freq, reminder ->
+                if (reminder.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.addChallengeTask(context, selectedDay, title, freq, reminder)
+                showAddTaskDialog = false
+            }
         )
     }
 
     editingTask?.let { t ->
-        var title by remember(t.id) { mutableStateOf(t.title) }
-        var freq by remember(t.id) { mutableStateOf(t.frequency) }
-        var reminder by remember(t.id) { mutableStateOf(t.reminderTime) }
-        AlertDialog(
-            onDismissRequest = { editingTask = null },
-            containerColor = ForgeCharcoal,
-            title = { Text("EDIT TASK", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task Title") }, singleLine = true)
-                    OutlinedTextField(value = freq, onValueChange = { freq = it }, label = { Text("Frequency") }, singleLine = true)
-                    OutlinedTextField(value = reminder, onValueChange = { reminder = it }, label = { Text("Reminder Time") }, singleLine = true)
+        ChallengeTaskEditorDialog(
+            dialogTitle = "EDIT TASK & REMINDER",
+            initialTitle = t.title,
+            initialFrequency = t.frequency,
+            initialReminderTime = t.reminderTime,
+            onDismiss = { editingTask = null },
+            onTest = { testTitle ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.sendTaskTestNotification(context, t.dayNumber, testTitle)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (title.isNotBlank()) {
-                        viewModel.updateChallengeTask(t.copy(title = title.trim(), frequency = freq.ifBlank { "Daily" }, reminderTime = reminder.trim()))
-                        editingTask = null
-                    }
-                }) { Text("SAVE", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
-            },
-            dismissButton = { TextButton(onClick = { editingTask = null }) { Text("CANCEL", color = ForgeGrey) } }
+            onSave = { title, freq, reminder ->
+                if (reminder.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.updateChallengeTask(
+                    context,
+                    t.copy(title = title, frequency = freq, reminderTime = reminder)
+                )
+                editingTask = null
+            }
         )
     }
 
@@ -275,4 +401,159 @@ fun ChallengesScreen(
             dismissButton = { TextButton(onClick = { showCreateChallengeDialog = false }) { Text("CANCEL", color = ForgeGrey) } }
         )
     }
+}
+
+@Composable
+private fun ChallengeTaskEditorDialog(
+    dialogTitle: String,
+    initialTitle: String,
+    initialFrequency: String,
+    initialReminderTime: String,
+    onDismiss: () -> Unit,
+    onTest: (String) -> Unit,
+    onSave: (title: String, frequency: String, reminderTime: String) -> Unit
+) {
+    val parsedInitial = remember(initialReminderTime) {
+        ForgeAlarmScheduler.parseTimeHHmm(initialReminderTime)
+    }
+    var title by remember { mutableStateOf(initialTitle) }
+    var freq by remember { mutableStateOf(initialFrequency.ifBlank { "Daily" }) }
+    var reminderEnabled by remember { mutableStateOf(parsedInitial != null) }
+    var hour by remember { mutableIntStateOf(parsedInitial?.first ?: 7) }
+    var minute by remember { mutableIntStateOf(parsedInitial?.second ?: 0) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ForgeCharcoal,
+        title = { Text(dialogTitle, style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Task Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("REPEAT SCHEDULE", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Daily", "Weekdays", "Once").forEach { option ->
+                        val sel = freq.equals(option, ignoreCase = true)
+                        Surface(
+                            color = if (sel) ForgeRed else ForgeSurfaceElevated,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            border = BorderStroke(1.dp, if (sel) ForgeRed else ForgeBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clickable { freq = option }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(option.uppercase(), style = MaterialTheme.typography.labelSmall, color = ForgeWhite)
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Notification Reminder", style = MaterialTheme.typography.bodyMedium, color = ForgeWhite)
+                        Text("Notify me with an app alert at set time", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                    }
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { reminderEnabled = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = ForgeWhite, checkedTrackColor = ForgeRed)
+                    )
+                }
+
+                if (reminderEnabled) {
+                    Surface(
+                        color = ForgeSurfaceElevated,
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, ForgeBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("ALARM TIME (24H)", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { hour = (hour + 1) % 24 }) {
+                                        Icon(Icons.Default.KeyboardArrowUp, "Increase hour", tint = ForgeWhite)
+                                    }
+                                    Text(String.format(Locale.US, "%02d", hour), style = MaterialTheme.typography.displaySmall, color = ForgeRed)
+                                    IconButton(onClick = { hour = (hour + 23) % 24 }) {
+                                        Icon(Icons.Default.KeyboardArrowDown, "Decrease hour", tint = ForgeWhite)
+                                    }
+                                }
+                                Text(":", style = MaterialTheme.typography.displaySmall, color = ForgeWhite)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { minute = (minute + 5) % 60 }) {
+                                        Icon(Icons.Default.KeyboardArrowUp, "Increase minute", tint = ForgeWhite)
+                                    }
+                                    Text(String.format(Locale.US, "%02d", minute), style = MaterialTheme.typography.displaySmall, color = ForgeWhite)
+                                    IconButton(onClick = { minute = (minute + 55) % 60 }) {
+                                        Icon(Icons.Default.KeyboardArrowDown, "Decrease minute", tint = ForgeWhite)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(-1 to "-1 min", 1 to "+1 min").forEach { (delta, lbl) ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            val total = (hour * 60 + minute + delta + 1440) % 1440
+                                            hour = total / 60
+                                            minute = total % 60
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ForgeOutlinedButton(
+                        text = "Send Test Notification",
+                        icon = Icons.Default.NotificationsActive,
+                        borderColor = ForgeRed,
+                        contentColor = ForgeRedBright,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onTest(title) }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (title.isNotBlank()) {
+                    val timeStr = if (reminderEnabled) {
+                        String.format(Locale.US, "%02d:%02d", hour, minute)
+                    } else ""
+                    onSave(title.trim(), freq, timeStr)
+                }
+            }) { Text("SAVE TASK", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = ForgeGrey) }
+        }
+    )
 }

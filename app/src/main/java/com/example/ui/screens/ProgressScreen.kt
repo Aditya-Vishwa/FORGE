@@ -9,14 +9,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.WorkoutSessionEntity
 import com.example.domain.ForgeFormatters
 import com.example.domain.TimeFilter
+import com.example.domain.TrainingMode
+import com.example.sensors.WorkoutTrackingService
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
@@ -29,6 +33,7 @@ fun ProgressScreen(
 ) {
     var timeFilter by remember { mutableStateOf(TimeFilter.WEEK) }
     var showLogBodyDialog by remember { mutableStateOf(false) }
+    var selectedRouteSession by remember { mutableStateOf<WorkoutSessionEntity?>(null) }
 
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val workouts by viewModel.allWorkouts.collectAsStateWithLifecycle()
@@ -91,6 +96,9 @@ fun ProgressScreen(
     val longestRunM = workouts.filter { it.mode == "running" }.maxOfOrNull { it.distanceMeters } ?: 0.0
     val bestPace = workouts.filter { it.mode == "running" && it.avgPaceSecPerKm > 0 }.minOfOrNull { it.avgPaceSecPerKm } ?: 0
     val maxJumps = workouts.filter { it.mode == "skipping" }.maxOfOrNull { it.jumps } ?: 0
+    val routeWorkouts = remember(workouts) {
+        workouts.filter { it.routeJson.length > 10 }.take(6)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -243,6 +251,65 @@ fun ProgressScreen(
                 }
             }
         }
+
+        if (routeWorkouts.isNotEmpty()) {
+            item {
+                ForgeCard(modifier = Modifier.fillMaxWidth()) {
+                    ForgeSectionHeader(title = "Saved Outdoor Routes")
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        routeWorkouts.forEach { session ->
+                            Surface(
+                                color = ForgeSurfaceElevated,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, ForgeBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable { selectedRouteSession = session }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(Icons.Default.Map, contentDescription = null, tint = ForgeRed, modifier = Modifier.size(20.dp))
+                                        Column {
+                                            Text(session.title, style = MaterialTheme.typography.labelLarge, color = ForgeWhite)
+                                            Text(
+                                                "${session.dateKey} · ${ForgeFormatters.formatDistance(session.distanceMeters, profile.useMetric)} · ${ForgeFormatters.formatDuration(session.durationSec.toLong())}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = ForgeGrey
+                                            )
+                                        }
+                                    }
+                                    Text("MAP", style = MaterialTheme.typography.labelLarge, color = ForgeRed)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedRouteSession?.let { session ->
+        val pts = remember(session.routeJson) { WorkoutTrackingService.parseRoute(session.routeJson) }
+        ForgeFullscreenRouteMapDialog(
+            title = session.title,
+            points = pts,
+            currentLocation = pts.lastOrNull()?.let { org.osmdroid.util.GeoPoint(it.lat, it.lng) },
+            isActive = false,
+            mode = TrainingMode.fromKey(session.mode),
+            distanceMeters = session.distanceMeters,
+            useMetric = profile.useMetric,
+            isSavedRoute = true,
+            onDismiss = { selectedRouteSession = null }
+        )
     }
 
     if (showLogBodyDialog) {

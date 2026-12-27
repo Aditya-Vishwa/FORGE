@@ -33,6 +33,8 @@ import com.example.sensors.WorkoutTrackingService
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
+import com.google.android.gms.location.LocationServices
+import org.osmdroid.util.GeoPoint
 import java.util.Locale
 
 @Composable
@@ -51,13 +53,37 @@ fun GpsWorkoutScreen(
         mutableStateOf(mode == TrainingMode.RUNNING && !profile.stepCalibrated)
     }
     var permissionDeniedNote by remember { mutableStateOf<String?>(null) }
+    var hasLocationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var currentLocation by remember { mutableStateOf<GeoPoint?>(null) }
+    var showFullscreenMap by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hasLocationPermission) {
+        if (hasLocationPermission) {
+            try {
+                LocationServices.getFusedLocationProviderClient(context)
+                    .lastLocation
+                    .addOnSuccessListener { loc ->
+                        if (loc != null) {
+                            currentLocation = GeoPoint(loc.latitude, loc.longitude)
+                        }
+                    }
+            } catch (_: SecurityException) {
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         val fineOk = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val coarseOk = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (!fineOk && !coarseOk) {
+        hasLocationPermission = fineOk || coarseOk
+        if (!hasLocationPermission) {
             permissionDeniedNote = "Location permission denied — tracking will use motion sensors and calibrated stride length only."
         } else {
             permissionDeniedNote = null
@@ -172,11 +198,15 @@ fun GpsWorkoutScreen(
             }
         }
 
-        // Interactive dark GPS route map
+        // Live keyless map + true-scale field route tracker
         item {
-            ForgeRouteMapCanvas(
+            ForgeLiveRouteMap(
                 points = telemetry.route,
-                isActive = telemetry.isTracking
+                currentLocation = telemetry.route.lastOrNull()?.let { GeoPoint(it.lat, it.lng) } ?: currentLocation,
+                isActive = telemetry.isTracking,
+                mode = mode,
+                heightDp = 265,
+                onExpand = { showFullscreenMap = true }
             )
         }
 
@@ -298,6 +328,20 @@ fun GpsWorkoutScreen(
                 viewModel.saveStepCalibration(stride)
                 showCalibrationDialog = false
             }
+        )
+    }
+
+    if (showFullscreenMap) {
+        ForgeFullscreenRouteMapDialog(
+            title = "Live ${mode.label} Map",
+            points = telemetry.route,
+            currentLocation = telemetry.route.lastOrNull()?.let { GeoPoint(it.lat, it.lng) } ?: currentLocation,
+            isActive = telemetry.isTracking,
+            mode = mode,
+            distanceMeters = telemetry.distanceMeters,
+            useMetric = profile.useMetric,
+            isSavedRoute = false,
+            onDismiss = { showFullscreenMap = false }
         )
     }
 }

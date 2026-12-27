@@ -42,6 +42,7 @@ fun StrengthWorkoutScreen(
     var elapsedSec by remember { mutableIntStateOf(0) }
     var restCountdown by remember { mutableIntStateOf(0) }
     var showAddExerciseDialog by remember { mutableStateOf(false) }
+    var previewExercise by remember { mutableStateOf<ExerciseTemplate?>(null) }
 
     val customExerciseTemplates = remember { mutableStateListOf<ExerciseTemplate>() }
     val library = remember(isCalisthenics, customExerciseTemplates.size) {
@@ -143,20 +144,39 @@ fun StrengthWorkoutScreen(
             }
         }
 
-        item { ForgeSectionHeader(title = "Exercise Library", subtitle = "Tap + Set to log & trigger rest timer") }
+        item { ForgeSectionHeader(title = "Exercise Library", subtitle = "Tap any animated demo for slow-mo & form cues") }
 
         items(library, key = { it.name }) { ex ->
             var repsText by remember(ex.name) { mutableStateOf(ex.defaultReps.toString()) }
             var weightText by remember(ex.name) { mutableStateOf(if (isCalisthenics) "0" else "40") }
             ForgeCard(contentPadding = PaddingValues(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ExerciseThumbnailCard(
+                        exerciseName = ex.name,
+                        onClick = { previewExercise = ex }
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ex.name.uppercase(), style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
                         Text("${ex.muscleGroup} · Rest ${ex.defaultRestSec}s", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ForgeBadgePill("${loggedSets.count { it.exerciseName == ex.name }} SETS", ForgeRed)
+                            Text(
+                                text = "VIEW FORM",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForgeGrey
+                            )
+                        }
                     }
-                    ForgeBadgePill("${loggedSets.count { it.exerciseName == ex.name }} SETS", ForgeRed)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = repsText,
@@ -242,6 +262,13 @@ fun StrengthWorkoutScreen(
             dismissButton = {
                 TextButton(onClick = { showAddExerciseDialog = false }) { Text("CANCEL", color = ForgeGrey) }
             }
+        )
+    }
+
+    previewExercise?.let { ex ->
+        ExerciseFormDialog(
+            exercise = ex,
+            onDismiss = { previewExercise = null }
         )
     }
 }

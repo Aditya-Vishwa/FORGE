@@ -11,7 +11,8 @@ import com.example.data.local.*
 import com.example.data.repository.ForgeRepository
 import com.example.data.repository.StreakSummary
 import com.example.domain.*
-import com.example.notifications.ForgeReminderWorker
+import com.example.notifications.ForgeAlarmScheduler
+import com.example.notifications.ForgeNotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.*
@@ -285,23 +286,65 @@ class ForgeViewModel(
         repository.toggleChallengeTask(task)
     }
 
-    fun addChallengeTask(day: Int, title: String, frequency: String = "Daily", reminderTime: String = "") = viewModelScope.launch {
-        repository.addChallengeTask(
-            DailyChallengeTaskEntity(
-                dayNumber = day,
-                title = title.trim(),
-                frequency = frequency,
-                reminderTime = reminderTime.trim()
-            )
+    fun addChallengeTask(
+        context: Context,
+        day: Int,
+        title: String,
+        frequency: String = "Daily",
+        reminderTime: String = ""
+    ) = viewModelScope.launch {
+        val draft = DailyChallengeTaskEntity(
+            dayNumber = day,
+            title = title.trim(),
+            frequency = frequency,
+            reminderTime = reminderTime.trim()
         )
+        val newId = repository.addChallengeTask(draft).toInt()
+        val saved = draft.copy(id = newId)
+        val next = ForgeAlarmScheduler.scheduleTaskReminder(context, saved)
+        _snackbarMessage.value = if (next != null) {
+            "Task added · Reminder set for $next"
+        } else {
+            "Task added to Day $day"
+        }
     }
 
-    fun updateChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+    fun updateChallengeTask(context: Context, task: DailyChallengeTaskEntity) = viewModelScope.launch {
         repository.updateChallengeTask(task)
+        val next = ForgeAlarmScheduler.scheduleTaskReminder(context, task)
+        _snackbarMessage.value = when {
+            task.reminderTime.isBlank() -> "Task updated · Reminder cleared"
+            next != null -> "Reminder set for $next"
+            else -> "Task updated"
+        }
     }
 
-    fun deleteChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+    fun deleteChallengeTask(context: Context, task: DailyChallengeTaskEntity) = viewModelScope.launch {
+        ForgeAlarmScheduler.cancelTaskReminder(context, task.id)
         repository.deleteChallengeTask(task)
+    }
+
+    fun sendTaskTestNotification(context: Context, dayNumber: Int, title: String) {
+        val preview = NotificationPrefEntity(
+            key = "task_preview_${dayNumber}_${title.hashCode()}",
+            title = "FORGE · Day $dayNumber Challenge",
+            description = title.trim().ifBlank { "Complete your challenge task!" },
+            enabled = true,
+            soundEnabled = true,
+            vibrate = true,
+            highPriority = true
+        )
+        val posted = ForgeNotificationHelper.showCustomReminder(context, preview)
+        _snackbarMessage.value = if (posted) {
+            "Test reminder notification sent"
+        } else {
+            "Enable notification permission to receive alerts"
+        }
+    }
+
+    fun rescheduleAllTaskReminders(context: Context) = viewModelScope.launch {
+        val tasks = repository.challengeTasks.first()
+        ForgeAlarmScheduler.scheduleAllTaskReminders(context, tasks)
     }
 
     fun generateNextDay(nextDay: Int) = viewModelScope.launch {
@@ -315,17 +358,38 @@ class ForgeViewModel(
         _snackbarMessage.value = "Created $days-day challenge: $name"
     }
 
-    fun updateNotificationPref(context: Context, pref: NotificationPrefEntity) = viewModelScope.launch {
+    fun updateNotificationPref(context: Context, pref: NotificationPrefEntity, showFeedback: Boolean = true) = viewModelScope.launch {
         repository.updateNotificationPref(pref)
-        ForgeReminderWorker.scheduleDailyReminder(
-            context = context,
-            uniqueKey = pref.key,
-            title = "FORGE · ${pref.title}",
-            message = pref.description,
-            hour = pref.hour,
-            minute = pref.minute,
-            enabled = pref.enabled
-        )
+        val nextLabel = ForgeAlarmScheduler.scheduleReminder(context, pref)
+        if (showFeedback) {
+            _snackbarMessage.value = when {
+                !pref.enabled -> "${pref.title} disabled"
+                pref.daysMask == 0 -> "${pref.title} saved — pick at least one repeat day"
+                nextLabel != null -> "${pref.title} set for $nextLabel (${ForgeAlarmScheduler.formatDaysSummary(pref.daysMask)})"
+                else -> "${pref.title} updated"
+            }
+        }
+    }
+
+    fun deleteNotificationPref(context: Context, pref: NotificationPrefEntity) = viewModelScope.launch {
+        ForgeAlarmScheduler.cancelReminder(context, pref.key)
+        repository.deleteNotificationPref(pref)
+        _snackbarMessage.value = "Deleted ${pref.title}"
+    }
+
+    fun sendTestNotification(context: Context, pref: NotificationPrefEntity) {
+        val posted = ForgeNotificationHelper.showCustomReminder(context, pref)
+        _snackbarMessage.value = if (posted) {
+            "Test notification sent for ${pref.title}"
+        } else {
+            "Enable notification permission to receive alerts"
+        }
+    }
+
+    fun rescheduleAllReminders(context: Context) = viewModelScope.launch {
+        val list = repository.notificationPrefs.first()
+        ForgeAlarmScheduler.scheduleAll(context, list)
+        _snackbarMessage.value = "Scheduled ${list.count { it.enabled && it.daysMask != 0 }} active reminders"
     }
 
     fun setLocalPrivacyOnly(enabled: Boolean) = viewModelScope.launch {

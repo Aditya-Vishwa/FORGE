@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,7 @@ import kotlinx.coroutines.launch
         AchievementEntity::class,
         NotificationPrefEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ForgeDatabase : RoomDatabase() {
@@ -36,6 +37,15 @@ abstract class ForgeDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ForgeDatabase? = null
         private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN daysMask INTEGER NOT NULL DEFAULT 127")
+                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN vibrate INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN soundEnabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN highPriority INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         fun getInstance(context: Context): ForgeDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -49,6 +59,7 @@ abstract class ForgeDatabase : RoomDatabase() {
                 ForgeDatabase::class.java,
                 "forge_database.db"
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

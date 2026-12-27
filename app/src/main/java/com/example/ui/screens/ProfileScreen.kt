@@ -25,9 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.NotificationPrefEntity
 import com.example.domain.ActivityLevel
 import com.example.domain.FitnessGoal
 import com.example.domain.ForgeFormatters
+import com.example.notifications.ForgeAlarmScheduler
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
@@ -56,15 +58,48 @@ fun ProfileScreen(
     var goal by remember(profile.fitnessGoal) { mutableStateOf(FitnessGoal.fromKey(profile.fitnessGoal)) }
     var useMetric by remember(profile.useMetric) { mutableStateOf(profile.useMetric) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var editingReminder by remember { mutableStateOf<NotificationPrefEntity?>(null) }
+    var isCreatingReminder by remember { mutableStateOf(false) }
+
+    var hasNotif by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var canExactAlarm by remember {
+        mutableStateOf(ForgeAlarmScheduler.canScheduleExact(context))
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                val nowExact = ForgeAlarmScheduler.canScheduleExact(context)
+                if (nowExact != canExactAlarm) {
+                    canExactAlarm = nowExact
+                    if (nowExact) viewModel.rescheduleAllReminders(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* handled gracefully */ }
+    ) { granted ->
+        hasNotif = granted
+        if (granted) {
+            viewModel.rescheduleAllReminders(context)
+        } else {
+            viewModel.postMessage("Notifications denied — enable in App Permissions to get alerts.")
+        }
+    }
 
     val hasCamera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     val hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val hasNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     LazyColumn(
         modifier = Modifier
@@ -217,15 +252,133 @@ fun ProfileScreen(
         }
 
         item {
-            ForgeSectionHeader(title = "Notifications & Reminders", subtitle = "Scheduled locally with WorkManager")
+            ForgeSectionHeader(
+                title = "Notifications & Reminders",
+                subtitle = "Exact AlarmManager scheduling · Tap any reminder to customize",
+                actionLabel = "+ New",
+                onActionClick = {
+                    isCreatingReminder = true
+                    editingReminder = NotificationPrefEntity(
+                        key = "custom_${System.currentTimeMillis()}",
+                        title = "Custom Reminder",
+                        description = "Stay locked in on your goal.",
+                        enabled = true,
+                        hour = 9,
+                        minute = 0
+                    )
+                }
+            )
+        }
+
+        if (!hasNotif || !canExactAlarm) {
+            item {
+                ForgeCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = ForgeRedContainer,
+                    borderColor = ForgeWarningColor
+                ) {
+                    if (!hasNotif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Text(
+                            "Notification permission is off — reminders cannot appear until allowed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ForgePrimaryButton(
+                            text = "Allow Notifications",
+                            icon = Icons.Default.NotificationsActive,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        )
+                    }
+                    if (!canExactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (!hasNotif) Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Exact alarms are restricted — Android may delay reminders unless enabled.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ForgeOutlinedButton(
+                            text = "Enable Exact Alarms",
+                            icon = Icons.Default.Alarm,
+                            borderColor = ForgeWarningColor,
+                            contentColor = ForgeWarningColor,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
+                            }
+                        )
+                    }
+                }
+            }
         }
 
         items(notifications, key = { it.key }) { pref ->
-            ForgeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            val timeStr = String.format(Locale.US, "%02d:%02d", pref.hour, pref.minute)
+            val daysStr = ForgeAlarmScheduler.formatDaysSummary(pref.daysMask)
+            ForgeCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reminder_card_${pref.key}"),
+                onClick = {
+                    isCreatingReminder = false
+                    editingReminder = pref
+                },
+                borderColor = if (pref.enabled) ForgeBorderStrong else ForgeBorder,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(pref.title, style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
-                        Text("${pref.description} · ${String.format(Locale.US, "%02d:%02d", pref.hour, pref.minute)}", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = pref.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (pref.enabled) ForgeWhite else ForgeGrey
+                            )
+                            if (pref.highPriority) {
+                                Spacer(Modifier.width(6.dp))
+                                ForgeBadgePill("HIGH", ForgeRed)
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = pref.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeGrey,
+                            maxLines = 2
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "$timeStr · $daysStr",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pref.enabled) ForgeRedBright else ForgeGreyDim
+                            )
+                            if (!pref.soundEnabled && !pref.vibrate) {
+                                Text("SILENT", style = MaterialTheme.typography.labelSmall, color = ForgeGreyDim)
+                            } else if (!pref.soundEnabled) {
+                                Text("VIBRATE", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            isCreatingReminder = false
+                            editingReminder = pref
+                        }
+                    ) {
+                        Icon(Icons.Default.Edit, "Customize ${pref.title}", tint = ForgeGrey)
                     }
                     Switch(
                         checked = pref.enabled,
@@ -341,6 +494,34 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("CANCEL", color = ForgeGrey) }
+            }
+        )
+    }
+
+    editingReminder?.let { reminder ->
+        ReminderCustomizeDialog(
+            initial = reminder,
+            isNew = isCreatingReminder,
+            onDismiss = { editingReminder = null },
+            onTestNow = { preview ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.sendTestNotification(context, preview)
+                }
+            },
+            onDelete = if (!isCreatingReminder && reminder.key.startsWith("custom_")) {
+                {
+                    viewModel.deleteNotificationPref(context, reminder)
+                    editingReminder = null
+                }
+            } else null,
+            onSave = { updated ->
+                if (updated.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotif) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.updateNotificationPref(context, updated)
+                editingReminder = null
             }
         )
     }

@@ -168,9 +168,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
 
         // Register GPS
         try {
-            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
-                .setMinUpdateIntervalMillis(1000L)
-                .setMinUpdateDistanceMeters(2f)
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                .setMinUpdateIntervalMillis(750L)
+                .setMinUpdateDistanceMeters(1f)
                 .build()
             fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
         } catch (_: SecurityException) {
@@ -229,9 +229,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             else -> GpsSignalQuality.NO_SIGNAL
         }
 
-        // Filter out noisy fixes (> 32m error)
+        // Reject noisy fixes (> 25m error) so zig-zag drift never inflates km or warps field shapes
         val current = _telemetry.value
-        if (accuracy > 32f) {
+        if (accuracy > 25f) {
             _telemetry.value = current.copy(
                 gpsAccuracyMeters = accuracy,
                 signalQuality = quality,
@@ -250,13 +250,23 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             val dtSec = ((loc.time - prev.time) / 1000.0).coerceAtLeast(0.5)
             val maxRealisticSpeed = if (current.mode == TrainingMode.CYCLING) 28.0 else 13.0
             val derivedSpeed = deltaM / dtSec
-            if (derivedSpeed <= maxRealisticSpeed && deltaM >= 1.5 && deltaM <= 150.0) {
+            // Adaptive minimum step: crisp 1.0m turns when signal is strong, higher threshold if noisy
+            val minStepM = if (accuracy <= 12f) 1.0 else (accuracy * 0.25).coerceIn(1.5, 5.0)
+            if (derivedSpeed <= maxRealisticSpeed && deltaM >= minStepM && deltaM <= 150.0) {
                 addedDistance = deltaM
                 if (!loc.hasSpeed()) {
                     computedSpeed = derivedSpeed.toFloat()
                 }
-            } else {
+            } else if (deltaM > 150.0 || derivedSpeed > maxRealisticSpeed) {
                 // Reject jump spike
+                return
+            } else {
+                // Stationary micro-jitter: keep last accuracy/status updated without adding fake distance
+                _telemetry.value = current.copy(
+                    gpsAccuracyMeters = accuracy,
+                    signalQuality = quality,
+                    statusNote = "GPS ±${accuracy.roundToInt()}m"
+                )
                 return
             }
         }

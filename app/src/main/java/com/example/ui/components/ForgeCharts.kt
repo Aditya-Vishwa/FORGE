@@ -242,6 +242,20 @@ fun ForgeRouteMapCanvas(
     isActive: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val scaleLabel = remember(points) {
+        if (points.size < 2) null
+        else {
+            val avgLatRad = Math.toRadians(points.map { it.lat }.average())
+            val metersPerDegLat = 111_320.0
+            val metersPerDegLng = metersPerDegLat * kotlin.math.cos(avgLatRad)
+            val widthM = (points.maxOf { it.lng } - points.minOf { it.lng }) * metersPerDegLng
+            val heightM = (points.maxOf { it.lat } - points.minOf { it.lat }) * metersPerDegLat
+            val spanM = maxOf(widthM, heightM, 10.0)
+            String.format(java.util.Locale.US, "%.0f × %.0f m field", widthM.coerceAtLeast(0.0), heightM.coerceAtLeast(0.0))
+                .takeIf { spanM > 0 }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -249,36 +263,49 @@ fun ForgeRouteMapCanvas(
             .background(Color(0xFF0A0A0A), shape = MaterialTheme.shapes.medium)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Subtle tactical grid
-            val cols = 8
-            val rows = 5
-            for (c in 1 until cols) {
-                val x = size.width * c / cols
-                drawLine(Color(0xFF1A1A1A), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            // Subtle tactical meter grid
+            val gridSpacing = 48f
+            var gx = gridSpacing
+            while (gx < size.width) {
+                drawLine(Color(0xFF1A1A1A), Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
+                gx += gridSpacing
             }
-            for (r in 1 until rows) {
-                val y = size.height * r / rows
-                drawLine(Color(0xFF1A1A1A), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            var gy = gridSpacing
+            while (gy < size.height) {
+                drawLine(Color(0xFF1A1A1A), Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
+                gy += gridSpacing
             }
 
             if (points.size < 2) return@Canvas
+
+            val avgLatRad = Math.toRadians(points.map { it.lat }.average())
+            val metersPerDegLat = 111_320.0
+            val metersPerDegLng = (metersPerDegLat * kotlin.math.cos(avgLatRad)).coerceAtLeast(1.0)
+
             val minLat = points.minOf { it.lat }
-            val maxLat = points.maxOf { it.lat }
             val minLng = points.minOf { it.lng }
-            val maxLng = points.maxOf { it.lng }
-            val latSpan = abs(maxLat - minLat).coerceAtLeast(0.0005)
-            val lngSpan = abs(maxLng - minLng).coerceAtLeast(0.0005)
-            val pad = 32f
-            val drawW = size.width - pad * 2
-            val drawH = size.height - pad * 2
+            val widthM = ((points.maxOf { it.lng } - minLng) * metersPerDegLng).coerceAtLeast(1.0)
+            val heightM = ((points.maxOf { it.lat } - minLat) * metersPerDegLat).coerceAtLeast(1.0)
+
+            val pad = 42f
+            val drawW = (size.width - pad * 2).coerceAtLeast(1f)
+            val drawH = (size.height - pad * 2).coerceAtLeast(1f)
+            // Uniform scale keeps rectangular fields, half laps, and crosses true to shape
+            val scale = minOf(drawW / widthM.toFloat(), drawH / heightM.toFloat())
+            val contentW = widthM.toFloat() * scale
+            val contentH = heightM.toFloat() * scale
+            val offsetX = (size.width - contentW) / 2f
+            val offsetY = (size.height - contentH) / 2f
 
             val routePath = Path()
             var startPt = Offset.Zero
             var endPt = Offset.Zero
 
             points.forEachIndexed { idx, p ->
-                val x = pad + (((p.lng - minLng) / lngSpan) * drawW).toFloat()
-                val y = pad + ((1.0 - (p.lat - minLat) / latSpan) * drawH).toFloat()
+                val xm = ((p.lng - minLng) * metersPerDegLng).toFloat()
+                val ym = ((p.lat - minLat) * metersPerDegLat).toFloat()
+                val x = offsetX + xm * scale
+                val y = offsetY + (contentH - ym * scale)
                 if (idx == 0) {
                     routePath.moveTo(x, y)
                     startPt = Offset(x, y)
@@ -288,33 +315,50 @@ fun ForgeRouteMapCanvas(
                 endPt = Offset(x, y)
             }
 
+            // Outer glow + sharp route line
             drawPath(
                 path = routePath,
                 color = ForgeRed.copy(alpha = 0.25f),
-                style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawPath(
                 path = routePath,
                 color = ForgeRed,
-                style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                style = Stroke(width = 5.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
-            drawCircle(color = ForgeWhite, radius = 8f, center = startPt)
-            drawCircle(color = ForgeRedBright, radius = 10f, center = endPt)
+            // Start marker (emerald green ring with white core)
+            drawCircle(color = ForgeSuccessColor, radius = 9f, center = startPt)
+            drawCircle(color = ForgeWhite, radius = 4f, center = startPt)
+            // Current / Finish marker (red ring with white core)
+            drawCircle(color = ForgeRedBright.copy(alpha = 0.35f), radius = 16f, center = endPt)
+            drawCircle(color = ForgeRedBright, radius = 9f, center = endPt)
             drawCircle(color = ForgeWhite, radius = 4f, center = endPt)
         }
+
+        if (scaleLabel != null) {
+            Text(
+                text = scaleLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = ForgeGrey,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            )
+        }
+
         if (points.size < 2) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (isActive) "RECORDING GPS PATH" else "LIVE ROUTE MAP",
+                    text = if (isActive) "RECORDING GPS PATH" else "TRUE-SCALE SHAPE TRACE",
                     style = MaterialTheme.typography.labelLarge,
                     color = ForgeWhite
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (isActive) "Move outdoors to render route points" else "Route updates automatically with GPS fixes",
+                    text = if (isActive) "Move outdoors to trace your field or lap" else "Rectangles, half laps & crosses render to scale",
                     style = MaterialTheme.typography.bodySmall,
                     color = ForgeGrey
                 )
@@ -322,3 +366,4 @@ fun ForgeRouteMapCanvas(
         }
     }
 }
+

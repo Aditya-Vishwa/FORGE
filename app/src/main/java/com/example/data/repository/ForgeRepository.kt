@@ -168,8 +168,8 @@ class ForgeRepository(
         dao.deleteCustomMode(mode)
     }
 
-    suspend fun addChallengeTask(task: DailyChallengeTaskEntity) {
-        dao.insertChallengeTask(task)
+    suspend fun addChallengeTask(task: DailyChallengeTaskEntity): Long {
+        return dao.insertChallengeTask(task)
     }
 
     suspend fun toggleChallengeTask(task: DailyChallengeTaskEntity) {
@@ -215,6 +215,10 @@ class ForgeRepository(
 
     suspend fun updateNotificationPref(pref: NotificationPrefEntity) {
         dao.upsertNotificationPref(pref)
+    }
+
+    suspend fun deleteNotificationPref(pref: NotificationPrefEntity) {
+        dao.deleteNotificationPref(pref)
     }
 
     fun computeStreaks(

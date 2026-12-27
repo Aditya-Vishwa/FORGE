@@ -131,8 +131,11 @@ interface ForgeDao {
     @Query("SELECT * FROM daily_challenge_tasks ORDER BY dayNumber ASC, sortOrder ASC, id ASC")
     fun observeAllChallengeTasks(): Flow<List<DailyChallengeTaskEntity>>
 
+    @Query("SELECT * FROM daily_challenge_tasks WHERE id = :id LIMIT 1")
+    suspend fun getChallengeTaskById(id: Int): DailyChallengeTaskEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertChallengeTask(task: DailyChallengeTaskEntity)
+    suspend fun insertChallengeTask(task: DailyChallengeTaskEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChallengeTasks(tasks: List<DailyChallengeTaskEntity>)
@@ -164,11 +167,17 @@ interface ForgeDao {
     @Query("SELECT * FROM notification_prefs ORDER BY hour ASC, minute ASC")
     fun observeNotificationPrefs(): Flow<List<NotificationPrefEntity>>
 
+    @Query("SELECT * FROM notification_prefs WHERE `key` = :key LIMIT 1")
+    suspend fun getNotificationPrefByKey(key: String): NotificationPrefEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertNotificationPref(pref: NotificationPrefEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotificationPrefs(prefs: List<NotificationPrefEntity>)
+
+    @Delete
+    suspend fun deleteNotificationPref(pref: NotificationPrefEntity)
 
     // Reset helpers
     @Query("DELETE FROM meal_logs") suspend fun clearMeals()
