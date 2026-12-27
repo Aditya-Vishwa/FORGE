@@ -26,21 +26,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK platform
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          sdkmanager --install "platforms;android-37"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Build FORGE debug APK
-        run: |
-          gradle --no-daemon --stacktrace :app:assembleDebug
+      - name: Build FORGE APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload FORGE APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FORGE-debug-APK
