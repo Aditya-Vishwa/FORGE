@@ -112,7 +112,8 @@ object ForgeNotificationHelper {
 
     fun buildTrackingNotification(context: Context, title: String, content: String): Notification {
         return NotificationCompat.Builder(context, CHANNEL_TRACKING)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_forge)
+            .setColor(0xFFE50914.toInt())
             .setContentTitle(title)
             .setContentText(content)
             .setOngoing(true)
@@ -133,7 +134,8 @@ object ForgeNotificationHelper {
         }
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_forge)
+            .setColor(0xFFE50914.toInt())
             .setContentTitle(pref.title.ifBlank { "FORGE Reminder" })
             .setContentText(pref.description.ifBlank { "Stay disciplined. Execute today's plan." })
             .setStyle(
@@ -172,7 +174,8 @@ object ForgeNotificationHelper {
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_forge)
+            .setColor(0xFFE50914.toInt())
             .setContentTitle(title)
             .setContentText(message)
             .setAutoCancel(true)
