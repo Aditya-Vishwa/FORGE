@@ -23,6 +23,9 @@ class ForgePreferences(private val context: Context) {
         val SKIP_TARGET_SETS = intPreferencesKey("skip_target_sets")
         val SKIP_JUMPS_PER_SET = intPreferencesKey("skip_jumps_per_set")
         val SKIP_REST_SEC = intPreferencesKey("skip_rest_sec")
+        val WATER_PRESET_1_ML = intPreferencesKey("water_preset_1_ml")
+        val WATER_PRESET_2_ML = intPreferencesKey("water_preset_2_ml")
+        val WATER_PRESET_3_ML = intPreferencesKey("water_preset_3_ml")
     }
 
     val voiceIntervalMeters: Flow<Int> = context.forgeDataStore.data.map {
@@ -57,6 +60,14 @@ class ForgePreferences(private val context: Context) {
         it[Keys.SKIP_REST_SEC] ?: 45
     }
 
+    val waterQuickAmountsMl: Flow<List<Int>> = context.forgeDataStore.data.map { prefs ->
+        listOf(
+            prefs[Keys.WATER_PRESET_1_ML] ?: 150,
+            prefs[Keys.WATER_PRESET_2_ML] ?: 250,
+            prefs[Keys.WATER_PRESET_3_ML] ?: 500
+        )
+    }
+
     suspend fun setVoiceIntervalMeters(meters: Int) {
         context.forgeDataStore.edit { it[Keys.VOICE_ANNOUNCEMENT_INTERVAL_M] = meters }
     }
@@ -81,6 +92,14 @@ class ForgePreferences(private val context: Context) {
             it[Keys.SKIP_TARGET_SETS] = sets.coerceIn(1, 30)
             it[Keys.SKIP_JUMPS_PER_SET] = jumpsPerSet.coerceIn(10, 1000)
             it[Keys.SKIP_REST_SEC] = restSec.coerceIn(10, 300)
+        }
+    }
+
+    suspend fun setWaterQuickAmountsMl(p1: Int, p2: Int, p3: Int) {
+        context.forgeDataStore.edit {
+            it[Keys.WATER_PRESET_1_ML] = p1.coerceIn(50, 3000)
+            it[Keys.WATER_PRESET_2_ML] = p2.coerceIn(50, 3000)
+            it[Keys.WATER_PRESET_3_ML] = p3.coerceIn(50, 3000)
         }
     }
 }

@@ -40,8 +40,15 @@ class ForgeViewModel(
     val allMeals: StateFlow<List<MealLogEntity>> = repository.allMeals
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayWaterMl: StateFlow<Int> = repository.waterForDate(todayKey)
+    val todayWaterLogs: StateFlow<List<WaterLogEntity>> = repository.waterLogsForDate(todayKey)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayWaterMl: StateFlow<Int> = todayWaterLogs
+        .map { logs -> logs.sumOf { it.amountMl } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val waterQuickAmountsMl: StateFlow<List<Int>> = repository.prefs.waterQuickAmountsMl
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf(150, 250, 500))
 
     val activeFast: StateFlow<FastingSessionEntity?> = repository.activeFast
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -194,11 +201,31 @@ class ForgeViewModel(
     }
 
     fun addWater(ml: Int) = viewModelScope.launch {
-        repository.addWater(ml)
+        if (ml <= 0) return@launch
+        repository.addWater(ml, todayKey)
+        _snackbarMessage.value = "Added $ml ml water"
+    }
+
+    fun undoLastWater() = viewModelScope.launch {
+        val latest = todayWaterLogs.value.firstOrNull() ?: return@launch
+        repository.deleteWaterLog(latest)
+        _snackbarMessage.value = "Removed last entry (${latest.amountMl} ml)"
+    }
+
+    fun deleteWaterLog(log: WaterLogEntity) = viewModelScope.launch {
+        repository.deleteWaterLog(log)
+        _snackbarMessage.value = "Removed ${log.amountMl} ml entry"
+    }
+
+    fun updateHydrationSettings(targetMl: Int, preset1: Int, preset2: Int, preset3: Int) = viewModelScope.launch {
+        repository.updateWaterTarget(targetMl)
+        repository.prefs.setWaterQuickAmountsMl(preset1, preset2, preset3)
+        _snackbarMessage.value = "Hydration settings saved"
     }
 
     fun resetTodayWater() = viewModelScope.launch {
-        repository.resetTodayWater()
+        repository.resetTodayWater(todayKey)
+        _snackbarMessage.value = "Today's water log cleared"
     }
 
     fun startFast(schedule: FastingSchedule, customHours: Int = schedule.fastingHours) = viewModelScope.launch {

@@ -56,8 +56,17 @@ interface ForgeDao {
     @Query("SELECT COALESCE(SUM(amountMl), 0) FROM water_logs WHERE dateKey = :dateKey")
     fun observeWaterTotalForDate(dateKey: String): Flow<Int>
 
+    @Query("SELECT * FROM water_logs WHERE dateKey = :dateKey ORDER BY timestampMs DESC, id DESC")
+    fun observeWaterLogsForDate(dateKey: String): Flow<List<WaterLogEntity>>
+
     @Insert
-    suspend fun insertWaterLog(log: WaterLogEntity)
+    suspend fun insertWaterLog(log: WaterLogEntity): Long
+
+    @Delete
+    suspend fun deleteWaterLog(log: WaterLogEntity)
+
+    @Query("DELETE FROM water_logs WHERE id = (SELECT id FROM water_logs WHERE dateKey = :dateKey ORDER BY timestampMs DESC, id DESC LIMIT 1)")
+    suspend fun deleteLatestWaterLogForDate(dateKey: String)
 
     @Query("DELETE FROM water_logs WHERE dateKey = :dateKey")
     suspend fun clearWaterForDate(dateKey: String)

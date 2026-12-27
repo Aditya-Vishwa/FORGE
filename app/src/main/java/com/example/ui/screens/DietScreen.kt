@@ -47,6 +47,8 @@ fun DietScreen(
     var selectedTab by remember { mutableStateOf(DietTab.DIARY) }
     val todayMeals by viewModel.todayMeals.collectAsStateWithLifecycle()
     val waterMl by viewModel.todayWaterMl.collectAsStateWithLifecycle()
+    val waterLogs by viewModel.todayWaterLogs.collectAsStateWithLifecycle()
+    val waterQuickAmounts by viewModel.waterQuickAmountsMl.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val activePlan by viewModel.activeDietPlan.collectAsStateWithLifecycle()
     val dietPlans by viewModel.dietPlans.collectAsStateWithLifecycle()
@@ -164,28 +166,19 @@ fun DietScreen(
                 }
 
                 item {
-                    ForgeCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("HYDRATION", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
-                                Text("$waterMl / ${profile.waterTargetMl} ml", style = MaterialTheme.typography.labelMedium, color = ForgeWaterColor)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { viewModel.addWater(250) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text("+250", color = ForgeWhite, style = MaterialTheme.typography.labelLarge)
-                                }
-                                OutlinedButton(onClick = { viewModel.addWater(500) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text("+500", color = ForgeRed, style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
+                    HydrationCard(
+                        waterMl = waterMl,
+                        targetMl = profile.waterTargetMl,
+                        quickAmountsMl = waterQuickAmounts,
+                        logs = waterLogs,
+                        onAddWater = { viewModel.addWater(it) },
+                        onUndoLast = { viewModel.undoLastWater() },
+                        onDeleteLog = { viewModel.deleteWaterLog(it) },
+                        onResetToday = { viewModel.resetTodayWater() },
+                        onSaveSettings = { target, p1, p2, p3 ->
+                            viewModel.updateHydrationSettings(target, p1, p2, p3)
                         }
-                        Spacer(Modifier.height(10.dp))
-                        ForgeProgressBar("Water Target", "${((waterMl * 100) / profile.waterTargetMl.coerceAtLeast(1)).coerceAtMost(100)}%", waterMl.toFloat() / profile.waterTargetMl.coerceAtLeast(1), ForgeWaterColor)
-                    }
+                    )
                 }
 
                 item {

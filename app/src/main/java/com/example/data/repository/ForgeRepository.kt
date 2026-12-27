@@ -37,6 +37,7 @@ class ForgeRepository(
 
     fun mealsForDate(dateKey: String): Flow<List<MealLogEntity>> = dao.observeMealsForDate(dateKey)
     fun waterForDate(dateKey: String): Flow<Int> = dao.observeWaterTotalForDate(dateKey)
+    fun waterLogsForDate(dateKey: String): Flow<List<WaterLogEntity>> = dao.observeWaterLogsForDate(dateKey)
     fun workoutsForDate(dateKey: String): Flow<List<WorkoutSessionEntity>> = dao.observeWorkoutsForDate(dateKey)
     fun searchFoods(query: String): Flow<List<FoodItemEntity>> = dao.searchFoods(query)
 
@@ -91,17 +92,31 @@ class ForgeRepository(
 
     suspend fun findByBarcode(barcode: String): FoodItemEntity? = dao.findFoodByBarcode(barcode)
 
-    suspend fun addWater(amountMl: Int) {
+    suspend fun addWater(amountMl: Int, dateKey: String = ForgeFormatters.todayKey()) {
+        if (amountMl <= 0) return
         dao.insertWaterLog(
             WaterLogEntity(
-                dateKey = ForgeFormatters.todayKey(),
+                dateKey = dateKey,
                 amountMl = amountMl
             )
         )
     }
 
-    suspend fun resetTodayWater() {
-        dao.clearWaterForDate(ForgeFormatters.todayKey())
+    suspend fun deleteWaterLog(log: WaterLogEntity) {
+        dao.deleteWaterLog(log)
+    }
+
+    suspend fun undoLastWater(dateKey: String = ForgeFormatters.todayKey()) {
+        dao.deleteLatestWaterLogForDate(dateKey)
+    }
+
+    suspend fun updateWaterTarget(targetMl: Int) {
+        val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
+        dao.upsertProfile(current.copy(waterTargetMl = targetMl.coerceIn(500, 10000)))
+    }
+
+    suspend fun resetTodayWater(dateKey: String = ForgeFormatters.todayKey()) {
+        dao.clearWaterForDate(dateKey)
     }
 
     suspend fun startFast(scheduleId: String, label: String, fastingHours: Int) {
