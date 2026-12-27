@@ -1,0 +1,254 @@
+package com.example.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.CustomTrainingModeEntity
+import com.example.domain.AppScreen
+import com.example.domain.BottomTab
+import com.example.domain.TrainingMode
+import com.example.ui.screens.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.ForgeViewModel
+
+@Composable
+fun ForgeApp(viewModel: ForgeViewModel) {
+    var activeTab by remember { mutableStateOf(BottomTab.HOME) }
+    var currentScreen by remember { mutableStateOf(AppScreen.MAIN_TABS) }
+    var activeGpsMode by remember { mutableStateOf(TrainingMode.RUNNING) }
+    var activeCustomMode by remember { mutableStateOf<CustomTrainingModeEntity?>(null) }
+
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(snackbarMessage) {
+        snackbarMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearSnackbar()
+        }
+    }
+
+    fun navTabIcon(tab: BottomTab, selected: Boolean): ImageVector = when (tab) {
+        BottomTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+        BottomTab.TRAIN -> if (selected) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter
+        BottomTab.DIET -> if (selected) Icons.Filled.Restaurant else Icons.Outlined.Restaurant
+        BottomTab.PROGRESS -> if (selected) Icons.Filled.ShowChart else Icons.Outlined.ShowChart
+        BottomTab.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ForgeBlack)
+    ) {
+        val useRail = maxWidth >= 840.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = ForgeBlack,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = ForgeSurfaceElevated,
+                        contentColor = ForgeWhite,
+                        actionColor = ForgeRed
+                    )
+                }
+            },
+            bottomBar = {
+                if (!useRail && currentScreen == AppScreen.MAIN_TABS) {
+                    NavigationBar(
+                        containerColor = ForgeCharcoal,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets.navigationBars
+                    ) {
+                        BottomTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { activeTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = navTabIcon(tab, selected),
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = ForgeWhite,
+                                    selectedTextColor = ForgeRed,
+                                    indicatorColor = ForgeRed,
+                                    unselectedIconColor = ForgeGrey,
+                                    unselectedTextColor = ForgeGrey
+                                ),
+                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail && currentScreen == AppScreen.MAIN_TABS) {
+                    NavigationRail(
+                        containerColor = ForgeCharcoal,
+                        contentColor = ForgeWhite
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        BottomTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { activeTab = tab },
+                                icon = { Icon(navTabIcon(tab, selected), tab.label) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = ForgeWhite,
+                                    selectedTextColor = ForgeRed,
+                                    indicatorColor = ForgeRed,
+                                    unselectedIconColor = ForgeGrey,
+                                    unselectedTextColor = ForgeGrey
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Crossfade(targetState = currentScreen, label = "screen_transition") { screen ->
+                        when (screen) {
+                            AppScreen.MAIN_TABS -> {
+                                when (activeTab) {
+                                    BottomTab.HOME -> HomeScreen(
+                                        viewModel = viewModel,
+                                        onOpenDiet = { activeTab = BottomTab.DIET },
+                                        onOpenRunning = {
+                                            activeGpsMode = TrainingMode.RUNNING
+                                            currentScreen = AppScreen.GPS_WORKOUT
+                                        },
+                                        onOpenSkipping = { currentScreen = AppScreen.SKIPPING },
+                                        onOpenStrength = { currentScreen = AppScreen.STRENGTH },
+                                        onOpenCycling = {
+                                            activeGpsMode = TrainingMode.CYCLING
+                                            currentScreen = AppScreen.GPS_WORKOUT
+                                        },
+                                        onOpenHiking = {
+                                            activeGpsMode = TrainingMode.HIKING
+                                            currentScreen = AppScreen.GPS_WORKOUT
+                                        },
+                                        onOpenScanner = { currentScreen = AppScreen.FOOD_SCANNER },
+                                        onOpenChallenges = { currentScreen = AppScreen.CHALLENGES },
+                                        onOpenStreaks = { currentScreen = AppScreen.STREAKS },
+                                        onOpenEnergyBalance = { currentScreen = AppScreen.ENERGY_BALANCE }
+                                    )
+
+                                    BottomTab.TRAIN -> TrainScreen(
+                                        viewModel = viewModel,
+                                        onOpenGpsMode = { mode ->
+                                            activeGpsMode = mode
+                                            currentScreen = AppScreen.GPS_WORKOUT
+                                        },
+                                        onOpenSkipping = { currentScreen = AppScreen.SKIPPING },
+                                        onOpenStrength = { currentScreen = AppScreen.STRENGTH },
+                                        onOpenCalisthenics = { currentScreen = AppScreen.CALISTHENICS },
+                                        onOpenCustomWorkout = { custom ->
+                                            activeCustomMode = custom
+                                            currentScreen = AppScreen.CUSTOM_WORKOUT
+                                        },
+                                        onOpenChallenges = { currentScreen = AppScreen.CHALLENGES }
+                                    )
+
+                                    BottomTab.DIET -> DietScreen(
+                                        viewModel = viewModel,
+                                        onOpenScanner = { currentScreen = AppScreen.FOOD_SCANNER },
+                                        onOpenEnergyBalance = { currentScreen = AppScreen.ENERGY_BALANCE }
+                                    )
+
+                                    BottomTab.PROGRESS -> ProgressScreen(
+                                        viewModel = viewModel,
+                                        onOpenStreaks = { currentScreen = AppScreen.STREAKS }
+                                    )
+
+                                    BottomTab.PROFILE -> ProfileScreen(
+                                        viewModel = viewModel,
+                                        onOpenEnergyBalance = { currentScreen = AppScreen.ENERGY_BALANCE },
+                                        onOpenStreaks = { currentScreen = AppScreen.STREAKS }
+                                    )
+                                }
+                            }
+
+                            AppScreen.GPS_WORKOUT -> GpsWorkoutScreen(
+                                mode = activeGpsMode,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.SKIPPING -> SkippingScreen(
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.STRENGTH -> StrengthWorkoutScreen(
+                                isCalisthenics = false,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.CALISTHENICS -> StrengthWorkoutScreen(
+                                isCalisthenics = true,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.FOOD_SCANNER -> FoodScannerScreen(
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.ENERGY_BALANCE -> EnergyBalanceScreen(
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.CHALLENGES -> ChallengesScreen(
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.STREAKS -> StreaksScreen(
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.CUSTOM_WORKOUT -> CustomWorkoutScreen(
+                                customMode = activeCustomMode,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,247 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.StrengthSetEntity
+import com.example.data.local.WorkoutSessionEntity
+import com.example.domain.*
+import com.example.ui.components.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.ForgeViewModel
+import kotlinx.coroutines.delay
+
+private data class ActiveSetEntry(
+    val id: Long,
+    val exerciseName: String,
+    val reps: Int,
+    val weightKg: Double,
+    val restSec: Int
+)
+
+@Composable
+fun StrengthWorkoutScreen(
+    isCalisthenics: Boolean,
+    viewModel: ForgeViewModel,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val loggedSets = remember { mutableStateListOf<ActiveSetEntry>() }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var restCountdown by remember { mutableIntStateOf(0) }
+    var showAddExerciseDialog by remember { mutableStateOf(false) }
+
+    val customExerciseTemplates = remember { mutableStateListOf<ExerciseTemplate>() }
+    val library = remember(isCalisthenics, customExerciseTemplates.size) {
+        DEFAULT_EXERCISES.filter { it.isCalisthenics == isCalisthenics } + customExerciseTemplates
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            elapsedSec += 1
+            if (restCountdown > 0) restCountdown -= 1
+        }
+    }
+
+    val totalVolume = loggedSets.sumOf { it.reps * it.weightKg }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ForgeBlack)
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            ForgeTopBar(
+                title = if (isCalisthenics) "Calisthenics" else "Strength Training",
+                subtitle = "Timer ${ForgeFormatters.formatDuration(elapsedSec.toLong())} · ${loggedSets.size} sets",
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { showAddExerciseDialog = true }) {
+                        Icon(Icons.Default.Add, "Custom exercise", tint = ForgeRed)
+                    }
+                }
+            )
+        }
+
+        if (restCountdown > 0) {
+            item {
+                ForgeCard(containerColor = ForgeRedContainer, borderColor = ForgeRed) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Timer, null, tint = ForgeRedBright)
+                            Spacer(Modifier.width(8.dp))
+                            Text("REST TIMER: ${restCountdown}s", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
+                        }
+                        TextButton(onClick = { restCountdown = 0 }) {
+                            Text("SKIP", color = ForgeRedBright, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            ForgeCard {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    ForgeStatBadge("Sets Logged", "${loggedSets.size}", ForgeRed, Modifier.weight(1f))
+                    ForgeStatBadge("Total Reps", "${loggedSets.sumOf { it.reps }}", ForgeWhite, Modifier.weight(1f))
+                    if (!isCalisthenics) {
+                        ForgeStatBadge("Volume", "${totalVolume.toInt()} kg", ForgeWhite, Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                ForgePrimaryButton(
+                    text = "Finish & Save Session",
+                    icon = Icons.Default.Check,
+                    enabled = loggedSets.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val mode = if (isCalisthenics) TrainingMode.CALISTHENICS else TrainingMode.STRENGTH
+                        val cals = EnergyBalanceCalculator.estimateCardioCalories(mode, elapsedSec, profile.currentWeightKg)
+                        val entities = loggedSets.mapIndexed { idx, s ->
+                            StrengthSetEntity(
+                                workoutId = 0,
+                                exerciseName = s.exerciseName,
+                                setNumber = idx + 1,
+                                reps = s.reps,
+                                weightKg = s.weightKg,
+                                restSec = s.restSec
+                            )
+                        }
+                        viewModel.saveWorkout(
+                            WorkoutSessionEntity(
+                                mode = mode.key,
+                                title = if (isCalisthenics) "Calisthenics Session" else "Strength Session",
+                                dateKey = ForgeFormatters.todayKey(),
+                                startTimeMs = System.currentTimeMillis() - elapsedSec * 1000L,
+                                durationSec = elapsedSec.coerceAtLeast(1),
+                                totalSets = loggedSets.size,
+                                caloriesBurned = cals,
+                                notes = "Volume: ${totalVolume.toInt()} kg"
+                            ),
+                            strengthSets = entities
+                        )
+                        onBack()
+                    }
+                )
+            }
+        }
+
+        item { ForgeSectionHeader(title = "Exercise Library", subtitle = "Tap + Set to log & trigger rest timer") }
+
+        items(library, key = { it.name }) { ex ->
+            var repsText by remember(ex.name) { mutableStateOf(ex.defaultReps.toString()) }
+            var weightText by remember(ex.name) { mutableStateOf(if (isCalisthenics) "0" else "40") }
+            ForgeCard(contentPadding = PaddingValues(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(ex.name.uppercase(), style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
+                        Text("${ex.muscleGroup} · Rest ${ex.defaultRestSec}s", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                    }
+                    ForgeBadgePill("${loggedSets.count { it.exerciseName == ex.name }} SETS", ForgeRed)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = repsText,
+                        onValueChange = { repsText = it },
+                        label = { Text("Reps/Sec") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!isCalisthenics) {
+                        OutlinedTextField(
+                            value = weightText,
+                            onValueChange = { weightText = it },
+                            label = { Text("kg") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            loggedSets += ActiveSetEntry(
+                                id = System.nanoTime(),
+                                exerciseName = ex.name,
+                                reps = repsText.toIntOrNull()?.coerceAtLeast(1) ?: ex.defaultReps,
+                                weightKg = weightText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                                restSec = ex.defaultRestSec
+                            )
+                            restCountdown = ex.defaultRestSec
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ForgeRed),
+                        modifier = Modifier.heightIn(min = 50.dp)
+                    ) {
+                        Text("+ SET", style = MaterialTheme.typography.labelLarge, color = ForgeWhite)
+                    }
+                }
+            }
+        }
+
+        if (loggedSets.isNotEmpty()) {
+            item { ForgeSectionHeader(title = "Logged Sets") }
+            items(loggedSets, key = { it.id }) { s ->
+                Surface(
+                    color = ForgeSurfaceElevated,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, ForgeBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            "${s.exerciseName} — ${s.reps} reps" + if (!isCalisthenics) " @ ${s.weightKg} kg" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite
+                        )
+                        IconButton(onClick = { loggedSets.remove(s) }) {
+                            Icon(Icons.Default.Close, "Remove set", tint = ForgeGreyDim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddExerciseDialog) {
+        var name by remember { mutableStateOf("") }
+        var group by remember { mutableStateOf("Full Body") }
+        AlertDialog(
+            onDismissRequest = { showAddExerciseDialog = false },
+            containerColor = ForgeCharcoal,
+            title = { Text("ADD CUSTOM EXERCISE", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise Name") }, singleLine = true)
+                    OutlinedTextField(value = group, onValueChange = { group = it }, label = { Text("Muscle Group") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) {
+                        customExerciseTemplates += ExerciseTemplate(name.trim(), group.ifBlank { "Custom" }, isCalisthenics, 3, 10, 60)
+                        showAddExerciseDialog = false
+                    }
+                }) { Text("ADD", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddExerciseDialog = false }) { Text("CANCEL", color = ForgeGrey) }
+            }
+        )
+    }
+}

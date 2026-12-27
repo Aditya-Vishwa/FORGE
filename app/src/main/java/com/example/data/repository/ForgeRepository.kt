@@ -1,0 +1,377 @@
+package com.example.data.repository
+
+import com.example.data.local.*
+import com.example.domain.ForgeFormatters
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+data class StreakSummary(
+    val overallStreak: Int = 0,
+    val workoutStreak: Int = 0,
+    val nutritionStreak: Int = 0,
+    val runningStreak: Int = 0,
+    val fastingStreak: Int = 0,
+    val totalActiveDays: Int = 0
+)
+
+class ForgeRepository(
+    private val dao: ForgeDao,
+    val prefs: ForgePreferences
+) {
+    val profile: Flow<UserProfileEntity?> = dao.observeProfile()
+    val allFoods: Flow<List<FoodItemEntity>> = dao.observeAllFoods()
+    val allMeals: Flow<List<MealLogEntity>> = dao.observeAllMeals()
+    val activeFast: Flow<FastingSessionEntity?> = dao.observeActiveFast()
+    val allFasts: Flow<List<FastingSessionEntity>> = dao.observeAllFasts()
+    val dietPlans: Flow<List<DietPlanEntity>> = dao.observeDietPlans()
+    val allWorkouts: Flow<List<WorkoutSessionEntity>> = dao.observeAllWorkouts()
+    val recentStrengthSets: Flow<List<StrengthSetEntity>> = dao.observeRecentStrengthSets()
+    val customModes: Flow<List<CustomTrainingModeEntity>> = dao.observeCustomModes()
+    val challengeTasks: Flow<List<DailyChallengeTaskEntity>> = dao.observeAllChallengeTasks()
+    val bodyMeasurements: Flow<List<BodyMeasurementEntity>> = dao.observeBodyMeasurements()
+    val achievements: Flow<List<AchievementEntity>> = dao.observeAchievements()
+    val notificationPrefs: Flow<List<NotificationPrefEntity>> = dao.observeNotificationPrefs()
+
+    fun mealsForDate(dateKey: String): Flow<List<MealLogEntity>> = dao.observeMealsForDate(dateKey)
+    fun waterForDate(dateKey: String): Flow<Int> = dao.observeWaterTotalForDate(dateKey)
+    fun workoutsForDate(dateKey: String): Flow<List<WorkoutSessionEntity>> = dao.observeWorkoutsForDate(dateKey)
+    fun searchFoods(query: String): Flow<List<FoodItemEntity>> = dao.searchFoods(query)
+
+    suspend fun ensureSeeded() {
+        ForgeDatabase.seedIfEmpty(dao)
+    }
+
+    suspend fun saveProfile(profile: UserProfileEntity) {
+        dao.upsertProfile(profile)
+    }
+
+    suspend fun saveBodyMeasurement(weightKg: Double, waistCm: Double) {
+        val today = ForgeFormatters.todayKey()
+        dao.insertBodyMeasurement(
+            BodyMeasurementEntity(
+                dateKey = today,
+                weightKg = weightKg,
+                waistCm = waistCm
+            )
+        )
+        val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
+        dao.upsertProfile(current.copy(currentWeightKg = weightKg, waistCm = waistCm))
+    }
+
+    suspend fun saveStepCalibration(strideMeters: Double) {
+        val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
+        dao.upsertProfile(
+            current.copy(
+                stepLengthMeters = strideMeters.coerceIn(0.4, 1.5),
+                stepCalibrated = true
+            )
+        )
+    }
+
+    suspend fun updateDashboardOrder(orderCsv: String) {
+        val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
+        dao.upsertProfile(current.copy(dashboardOrderCsv = orderCsv))
+    }
+
+    suspend fun logMeal(meal: MealLogEntity) {
+        dao.insertMeal(meal)
+        refreshAchievements()
+    }
+
+    suspend fun deleteMeal(meal: MealLogEntity) {
+        dao.deleteMeal(meal)
+    }
+
+    suspend fun addFoodItem(food: FoodItemEntity) {
+        dao.insertFood(food)
+    }
+
+    suspend fun findByBarcode(barcode: String): FoodItemEntity? = dao.findFoodByBarcode(barcode)
+
+    suspend fun addWater(amountMl: Int) {
+        dao.insertWaterLog(
+            WaterLogEntity(
+                dateKey = ForgeFormatters.todayKey(),
+                amountMl = amountMl
+            )
+        )
+    }
+
+    suspend fun resetTodayWater() {
+        dao.clearWaterForDate(ForgeFormatters.todayKey())
+    }
+
+    suspend fun startFast(scheduleId: String, label: String, fastingHours: Int) {
+        val now = System.currentTimeMillis()
+        val end = now + fastingHours * 3600_000L
+        dao.insertFast(
+            FastingSessionEntity(
+                scheduleId = scheduleId,
+                scheduleLabel = label,
+                fastingHours = fastingHours,
+                startTimeMs = now,
+                targetEndTimeMs = end,
+                endTimeMs = null,
+                isCompleted = false
+            )
+        )
+    }
+
+    suspend fun endActiveFast(session: FastingSessionEntity, markCompleted: Boolean) {
+        dao.updateFast(
+            session.copy(
+                endTimeMs = System.currentTimeMillis(),
+                isCompleted = markCompleted
+            )
+        )
+        refreshAchievements()
+    }
+
+    suspend fun saveDietPlan(plan: DietPlanEntity, activate: Boolean) {
+        if (activate) dao.deactivateAllDietPlans()
+        dao.insertDietPlan(plan.copy(isActive = activate))
+    }
+
+    suspend fun selectDietPlan(id: Int) {
+        dao.deactivateAllDietPlans()
+        dao.activateDietPlan(id)
+    }
+
+    suspend fun deleteDietPlan(plan: DietPlanEntity) {
+        dao.deleteDietPlan(plan)
+    }
+
+    suspend fun saveWorkout(
+        workout: WorkoutSessionEntity,
+        strengthSets: List<StrengthSetEntity> = emptyList()
+    ): Long {
+        val id = dao.insertWorkout(workout)
+        if (strengthSets.isNotEmpty()) {
+            dao.insertStrengthSets(strengthSets.map { it.copy(workoutId = id.toInt()) })
+        }
+        refreshAchievements()
+        return id
+    }
+
+    suspend fun deleteWorkout(workout: WorkoutSessionEntity) {
+        dao.deleteWorkout(workout)
+    }
+
+    suspend fun addCustomMode(mode: CustomTrainingModeEntity) {
+        dao.insertCustomMode(mode)
+    }
+
+    suspend fun deleteCustomMode(mode: CustomTrainingModeEntity) {
+        dao.deleteCustomMode(mode)
+    }
+
+    suspend fun addChallengeTask(task: DailyChallengeTaskEntity) {
+        dao.insertChallengeTask(task)
+    }
+
+    suspend fun toggleChallengeTask(task: DailyChallengeTaskEntity) {
+        val completed = !task.isCompleted
+        dao.updateChallengeTask(
+            task.copy(
+                isCompleted = completed,
+                completedDateKey = if (completed) ForgeFormatters.todayKey() else null
+            )
+        )
+        refreshAchievements()
+    }
+
+    suspend fun updateChallengeTask(task: DailyChallengeTaskEntity) {
+        dao.updateChallengeTask(task)
+    }
+
+    suspend fun deleteChallengeTask(task: DailyChallengeTaskEntity) {
+        dao.deleteChallengeTask(task)
+    }
+
+    suspend fun generateNextChallengeDay(dayNumber: Int, setName: String) {
+        val progressiveTasks = listOf(
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Complete scheduled training session (+${(dayNumber * 2).coerceAtMost(20)}% focus)", sortOrder = 0),
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Hit ${8500 + (dayNumber * 250).coerceAtMost(6500)} daily steps", sortOrder = 1),
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Track every meal and protein intake", sortOrder = 2),
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Complete full hydration target", sortOrder = 3),
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Stretch & recover for 10 minutes", sortOrder = 4),
+            DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Sleep on your target schedule", sortOrder = 5),
+        )
+        dao.insertChallengeTasks(progressiveTasks)
+    }
+
+    suspend fun createMultiDayChallenge(name: String, totalDays: Int) {
+        val tasks = mutableListOf<DailyChallengeTaskEntity>()
+        for (d in 1..totalDays.coerceAtMost(90)) {
+            tasks += DailyChallengeTaskEntity(challengeSetName = name, dayNumber = d, title = "Complete Day $d workout", sortOrder = 0)
+            tasks += DailyChallengeTaskEntity(challengeSetName = name, dayNumber = d, title = "Hit nutrition & protein goal", sortOrder = 1)
+            tasks += DailyChallengeTaskEntity(challengeSetName = name, dayNumber = d, title = "Complete hydration target", sortOrder = 2)
+        }
+        dao.insertChallengeTasks(tasks)
+    }
+
+    suspend fun updateNotificationPref(pref: NotificationPrefEntity) {
+        dao.upsertNotificationPref(pref)
+    }
+
+    fun computeStreaks(
+        workouts: List<WorkoutSessionEntity>,
+        meals: List<MealLogEntity>,
+        fasts: List<FastingSessionEntity>,
+        profile: UserProfileEntity?
+    ): StreakSummary {
+        val workoutDays = workouts.map { it.dateKey }.toSet()
+        val runningDays = workouts.filter { it.mode == "running" || it.mode == "walking" }.map { it.dateKey }.toSet()
+        val mealDays = meals.map { it.dateKey }.toSet()
+        val fastDays = fasts.filter { it.isCompleted }.map {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it.endTimeMs ?: it.startTimeMs))
+        }.toSet()
+
+        val activeDays = when (profile?.qualifiedDayRule) {
+            "workout_only" -> workoutDays
+            "nutrition_only" -> mealDays
+            "both" -> workoutDays.intersect(mealDays)
+            else -> workoutDays + mealDays + fastDays
+        }
+
+        val allowRestDays = profile?.allowRestDaysInStreak ?: true
+        val restDow = profile?.restDayOfWeek ?: Calendar.SATURDAY
+
+        fun countStreak(daysSet: Set<String>, respectRestDay: Boolean): Int {
+            var streak = 0
+            val cal = Calendar.getInstance()
+            for (i in 0..365) {
+                val key = ForgeFormatters.dateKeyDaysAgo(i)
+                cal.time = java.util.Date()
+                cal.add(Calendar.DAY_OF_YEAR, -i)
+                val isRest = respectRestDay && cal.get(Calendar.DAY_OF_WEEK) == restDow
+                if (key in daysSet) {
+                    streak++
+                } else if (isRest && streak > 0) {
+                    // Scheduled rest day does not break streak
+                    continue
+                } else if (i == 0) {
+                    // Allow today to still be in progress
+                    continue
+                } else {
+                    break
+                }
+            }
+            return streak
+        }
+
+        return StreakSummary(
+            overallStreak = countStreak(activeDays, allowRestDays),
+            workoutStreak = countStreak(workoutDays, allowRestDays),
+            nutritionStreak = countStreak(mealDays, false),
+            runningStreak = countStreak(runningDays, allowRestDays),
+            fastingStreak = countStreak(fastDays, false),
+            totalActiveDays = activeDays.size
+        )
+    }
+
+    suspend fun refreshAchievements() {
+        val workouts = dao.observeAllWorkouts().first()
+        val meals = dao.observeAllMeals().first()
+        val fasts = dao.observeAllFasts().first()
+        val profile = dao.getProfileOnce()
+        val streaks = computeStreaks(workouts, meals, fasts, profile)
+        val totalDistanceM = workouts.sumOf { it.distanceMeters }.toInt()
+        val maxSingleRunM = workouts.maxOfOrNull { it.distanceMeters }?.toInt() ?: 0
+        val trackingDays = meals.map { it.dateKey }.distinct().size
+        val now = System.currentTimeMillis()
+
+        val progressMap = mapOf(
+            "first_workout" to workouts.size,
+            "first_5k" to maxSingleRunM,
+            "streak_7" to streaks.overallStreak,
+            "streak_14" to streaks.overallStreak,
+            "streak_30" to streaks.overallStreak,
+            "workouts_100" to workouts.size,
+            "distance_100k" to totalDistanceM,
+            "tracking_30" to trackingDays
+        )
+
+        val current = dao.observeAchievements().first()
+        current.forEach { ach ->
+            val value = progressMap[ach.id] ?: ach.currentValue
+            val unlocked = ach.unlockedAtMs ?: if (value >= ach.targetValue) now else null
+            if (value != ach.currentValue || unlocked != ach.unlockedAtMs) {
+                dao.updateAchievement(ach.copy(currentValue = value, unlockedAtMs = unlocked))
+            }
+        }
+    }
+
+    suspend fun exportBackupJson(): String {
+        val profile = dao.getProfileOnce()
+        val workouts = dao.observeAllWorkouts().first()
+        val meals = dao.observeAllMeals().first()
+        val measurements = dao.observeBodyMeasurements().first()
+        val root = JSONObject()
+        root.put("app", "FORGE")
+        root.put("exportedAtMs", System.currentTimeMillis())
+        root.put("profile", JSONObject().apply {
+            put("name", profile?.name ?: "")
+            put("age", profile?.age ?: 0)
+            put("sex", profile?.sex ?: "")
+            put("heightCm", profile?.heightCm ?: 0.0)
+            put("currentWeightKg", profile?.currentWeightKg ?: 0.0)
+            put("targetWeightKg", profile?.targetWeightKg ?: 0.0)
+            put("waistCm", profile?.waistCm ?: 0.0)
+            put("stepLengthMeters", profile?.stepLengthMeters ?: 0.76)
+        })
+        val wArr = JSONArray()
+        workouts.forEach { w ->
+            wArr.put(JSONObject().apply {
+                put("mode", w.mode)
+                put("title", w.title)
+                put("dateKey", w.dateKey)
+                put("durationSec", w.durationSec)
+                put("distanceMeters", w.distanceMeters)
+                put("caloriesBurned", w.caloriesBurned)
+                put("steps", w.steps)
+                put("jumps", w.jumps)
+            })
+        }
+        root.put("workouts", wArr)
+
+        val mArr = JSONArray()
+        meals.forEach { m ->
+            mArr.put(JSONObject().apply {
+                put("dateKey", m.dateKey)
+                put("mealType", m.mealType)
+                put("foodName", m.foodName)
+                put("calories", m.calories)
+                put("proteinG", m.proteinG)
+                put("carbsG", m.carbsG)
+                put("fatG", m.fatG)
+            })
+        }
+        root.put("meals", mArr)
+
+        val bArr = JSONArray()
+        measurements.forEach { b ->
+            bArr.put(JSONObject().apply {
+                put("dateKey", b.dateKey)
+                put("weightKg", b.weightKg)
+                put("waistCm", b.waistCm)
+            })
+        }
+        root.put("bodyMeasurements", bArr)
+        return root.toString(2)
+    }
+
+    suspend fun resetAllProgress() {
+        dao.clearMeals()
+        dao.clearWater()
+        dao.clearFasts()
+        dao.clearWorkouts()
+        dao.clearStrengthSets()
+        dao.clearMeasurements()
+        dao.resetTasks()
+        dao.resetAchievements()
+    }
+}

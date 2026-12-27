@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="forge_black">#FF000000</color>
+    <color name="forge_charcoal">#FF121212</color>
+    <color name="forge_red">#FFE50914</color>
+    <color name="forge_dark_red">#FF8B0000</color>
+    <color name="forge_white">#FFFFFFFF</color>
+    <color name="forge_grey">#FFA0A0A0</color>
+</resources>

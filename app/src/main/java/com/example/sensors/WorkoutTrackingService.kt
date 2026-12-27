@@ -1,0 +1,459 @@
+package com.example.sensors
+
+import android.annotation.SuppressLint
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.os.Build
+import android.os.IBinder
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import androidx.core.app.ServiceCompat
+import com.example.domain.EnergyBalanceCalculator
+import com.example.domain.ForgeFormatters
+import com.example.domain.GpsSignalQuality
+import com.example.domain.RoutePoint
+import com.example.domain.TrainingMode
+import com.example.notifications.ForgeNotificationHelper
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+data class TrackingTelemetry(
+    val isTracking: Boolean = false,
+    val isPaused: Boolean = false,
+    val mode: TrainingMode = TrainingMode.RUNNING,
+    val startTimeMs: Long = 0L,
+    val elapsedSec: Int = 0,
+    val runningSec: Int = 0,
+    val walkingSec: Int = 0,
+    val distanceMeters: Double = 0.0,
+    val currentSpeedMps: Float = 0f,
+    val avgSpeedMps: Float = 0f,
+    val maxSpeedMps: Float = 0f,
+    val avgPaceSecPerKm: Int = 0,
+    val currentPaceSecPerKm: Int = 0,
+    val steps: Int = 0,
+    val elevationGainM: Double = 0.0,
+    val caloriesBurned: Int = 0,
+    val motionStatus: String = "READY", // READY, WALKING, RUNNING, CYCLING, HIKING
+    val gpsAccuracyMeters: Float = 0f,
+    val signalQuality: GpsSignalQuality = GpsSignalQuality.NO_SIGNAL,
+    val route: List<RoutePoint> = emptyList(),
+    val statusNote: String = "Waiting for GPS lock..."
+)
+
+class WorkoutTrackingService : Service(), SensorEventListener {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var fusedClient: FusedLocationProviderClient
+    private lateinit var sensorManager: SensorManager
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private var timerJob: Job? = null
+    private var lastLocation: Location? = null
+    private var lastElevationM: Double? = null
+    private var weightKg: Double = 78.0
+    private var strideMeters: Double = 0.76
+    private var voiceIntervalMeters: Int = 1000
+    private var nextVoiceMilestoneM: Int = 1000
+    private var useMetric: Boolean = true
+    private var lastAccelMagnitude = 9.81
+    private var stepPeaksCooldownMs = 0L
+
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            val state = _telemetry.value
+            if (!state.isTracking || state.isPaused) return
+            for (loc in result.locations) {
+                handleLocationUpdate(loc)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        fusedClient = LocationServices.getFusedLocationProviderClient(this)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+                ttsReady = true
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                val modeKey = intent.getStringExtra(EXTRA_MODE) ?: TrainingMode.RUNNING.key
+                val mode = TrainingMode.fromKey(modeKey)
+                weightKg = intent.getDoubleExtra(EXTRA_WEIGHT_KG, 78.0)
+                strideMeters = intent.getDoubleExtra(EXTRA_STRIDE_M, 0.76)
+                voiceIntervalMeters = intent.getIntExtra(EXTRA_VOICE_INTERVAL_M, 1000)
+                useMetric = intent.getBooleanExtra(EXTRA_USE_METRIC, true)
+                nextVoiceMilestoneM = if (voiceIntervalMeters > 0) voiceIntervalMeters else Int.MAX_VALUE
+                startTracking(mode)
+            }
+            ACTION_PAUSE -> {
+                _telemetry.value = _telemetry.value.copy(isPaused = true, motionStatus = "PAUSED")
+                updateNotification("Paused — ${ForgeFormatters.formatDistance(_telemetry.value.distanceMeters, useMetric)}")
+            }
+            ACTION_RESUME -> {
+                lastLocation = null // avoid jump across pause location
+                _telemetry.value = _telemetry.value.copy(isPaused = false, motionStatus = "ACTIVE")
+            }
+            ACTION_STOP -> {
+                stopTracking()
+                stopSelf()
+            }
+        }
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startTracking(mode: TrainingMode) {
+        lastLocation = null
+        lastElevationM = null
+        _telemetry.value = TrackingTelemetry(
+            isTracking = true,
+            isPaused = false,
+            mode = mode,
+            startTimeMs = System.currentTimeMillis(),
+            motionStatus = if (mode == TrainingMode.CYCLING) "CYCLING" else "READY",
+            statusNote = "Acquiring GPS signal..."
+        )
+
+        val notif = ForgeNotificationHelper.buildTrackingNotification(
+            this,
+            "FORGE ${mode.label.uppercase(Locale.US)}",
+            "0.00 km · 00:00"
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIF_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+
+        // Register GPS
+        try {
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
+                .setMinUpdateIntervalMillis(1000L)
+                .setMinUpdateDistanceMeters(2f)
+                .build()
+            fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
+        } catch (_: SecurityException) {
+            _telemetry.value = _telemetry.value.copy(
+                statusNote = "Location permission unavailable — using step estimate only."
+            )
+        }
+
+        // Register motion sensors
+        sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST)
+        }
+        sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        }
+
+        timerJob?.cancel()
+        timerJob = serviceScope.launch {
+            while (true) {
+                delay(1000L)
+                val s = _telemetry.value
+                if (s.isTracking && !s.isPaused) {
+                    val elapsed = s.elapsedSec + 1
+                    val avgSpeed = if (elapsed > 0) (s.distanceMeters / elapsed).toFloat() else 0f
+                    val avgPace = if (s.distanceMeters >= 20.0) {
+                        ((elapsed.toDouble() / (s.distanceMeters / 1000.0))).roundToInt()
+                    } else 0
+                    val isRunningNow = s.currentSpeedMps >= 2.2f || s.motionStatus == "RUNNING"
+                    val runSec = if (isRunningNow && s.mode == TrainingMode.RUNNING) s.runningSec + 1 else s.runningSec
+                    val walkSec = if (!isRunningNow && s.mode in listOf(TrainingMode.RUNNING, TrainingMode.WALKING)) s.walkingSec + 1 else s.walkingSec
+                    val cals = EnergyBalanceCalculator.estimateCardioCalories(s.mode, elapsed, weightKg, s.distanceMeters)
+                    _telemetry.value = s.copy(
+                        elapsedSec = elapsed,
+                        runningSec = runSec,
+                        walkingSec = walkSec,
+                        avgSpeedMps = avgSpeed,
+                        avgPaceSecPerKm = avgPace,
+                        caloriesBurned = cals
+                    )
+                    if (elapsed % 3 == 0) {
+                        updateNotification(
+                            "${ForgeFormatters.formatDistance(s.distanceMeters, useMetric)} · ${ForgeFormatters.formatDuration(elapsed.toLong())} · ${ForgeFormatters.formatPace(avgPace, useMetric)}"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleLocationUpdate(loc: Location) {
+        val accuracy = loc.accuracy
+        val quality = when {
+            accuracy <= 8f -> GpsSignalQuality.STRONG
+            accuracy <= 18f -> GpsSignalQuality.GOOD
+            accuracy <= 35f -> GpsSignalQuality.POOR
+            else -> GpsSignalQuality.NO_SIGNAL
+        }
+
+        // Filter out noisy fixes (> 32m error)
+        val current = _telemetry.value
+        if (accuracy > 32f) {
+            _telemetry.value = current.copy(
+                gpsAccuracyMeters = accuracy,
+                signalQuality = quality,
+                statusNote = "Weak GPS (±${accuracy.roundToInt()}m) — filtering drift"
+            )
+            return
+        }
+
+        val prev = lastLocation
+        var addedDistance = 0.0
+        var computedSpeed = if (loc.hasSpeed()) loc.speed else 0f
+        var addedElevation = 0.0
+
+        if (prev != null) {
+            val deltaM = prev.distanceTo(loc).toDouble()
+            val dtSec = ((loc.time - prev.time) / 1000.0).coerceAtLeast(0.5)
+            val maxRealisticSpeed = if (current.mode == TrainingMode.CYCLING) 28.0 else 13.0
+            val derivedSpeed = deltaM / dtSec
+            if (derivedSpeed <= maxRealisticSpeed && deltaM >= 1.5 && deltaM <= 150.0) {
+                addedDistance = deltaM
+                if (!loc.hasSpeed()) {
+                    computedSpeed = derivedSpeed.toFloat()
+                }
+            } else {
+                // Reject jump spike
+                return
+            }
+        }
+
+        if (loc.hasAltitude()) {
+            val alt = loc.altitude
+            val prevAlt = lastElevationM
+            if (prevAlt != null) {
+                val diff = alt - prevAlt
+                if (diff in 0.8..15.0) {
+                    addedElevation = diff
+                }
+            }
+            lastElevationM = alt
+        }
+
+        lastLocation = loc
+        val totalDistance = current.distanceMeters + addedDistance
+        val currentPace = if (computedSpeed > 0.35f) (1000f / computedSpeed).roundToInt() else 0
+        val modeStatus = when (current.mode) {
+            TrainingMode.CYCLING -> "CYCLING"
+            TrainingMode.HIKING -> "HIKING"
+            else -> when {
+                computedSpeed >= 2.25f -> "RUNNING"
+                computedSpeed >= 0.45f -> "WALKING"
+                else -> "READY"
+            }
+        }
+
+        val updatedRoute = if (addedDistance > 0.0 || current.route.isEmpty()) {
+            current.route + RoutePoint(
+                lat = loc.latitude,
+                lng = loc.longitude,
+                altitudeM = if (loc.hasAltitude()) loc.altitude else 0.0,
+                speedMps = computedSpeed,
+                timestampMs = loc.time
+            )
+        } else {
+            current.route
+        }
+
+        _telemetry.value = current.copy(
+            distanceMeters = totalDistance,
+            currentSpeedMps = computedSpeed,
+            maxSpeedMps = maxOf(current.maxSpeedMps, computedSpeed),
+            currentPaceSecPerKm = currentPace,
+            elevationGainM = current.elevationGainM + addedElevation,
+            motionStatus = modeStatus,
+            gpsAccuracyMeters = accuracy,
+            signalQuality = quality,
+            route = updatedRoute,
+            statusNote = "GPS ±${accuracy.roundToInt()}m"
+        )
+
+        if (voiceIntervalMeters > 0 && totalDistance >= nextVoiceMilestoneM) {
+            announceProgress(totalDistance, current.elapsedSec)
+            nextVoiceMilestoneM += voiceIntervalMeters
+        }
+    }
+
+    private fun announceProgress(distanceM: Double, elapsedSec: Int) {
+        if (!ttsReady) return
+        val distLabel = ForgeFormatters.formatDistance(distanceM, useMetric)
+        val pace = if (distanceM > 50) (elapsedSec / (distanceM / 1000.0)).roundToInt() else 0
+        val paceSpeech = if (pace > 0) "${pace / 60} minutes ${pace % 60} seconds per kilometer" else "calculating pace"
+        val msg = "Distance $distLabel. Time ${ForgeFormatters.formatDuration(elapsedSec.toLong())}. Average pace $paceSpeech."
+        tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "forge_split")
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        event ?: return
+        val s = _telemetry.value
+        if (!s.isTracking || s.isPaused) return
+
+        when (event.sensor.type) {
+            Sensor.TYPE_STEP_DETECTOR -> {
+                val updatedSteps = s.steps + 1
+                // Use calibrated stride only as supplementary measurement when GPS is poor/absent
+                val supplementaryDist = if (s.signalQuality == GpsSignalQuality.NO_SIGNAL) {
+                    s.distanceMeters + strideMeters
+                } else {
+                    s.distanceMeters
+                }
+                _telemetry.value = s.copy(steps = updatedSteps, distanceMeters = supplementaryDist)
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                val x = event.values[0]
+                val y = event.values[1]
+                val z = event.values[2]
+                val mag = sqrt((x * x + y * y + z * z).toDouble())
+                val delta = abs(mag - lastAccelMagnitude)
+                lastAccelMagnitude = mag
+                val now = System.currentTimeMillis()
+                // Fallback step/activity detection if step detector sensor is absent
+                if (delta > 3.6 && now - stepPeaksCooldownMs > 300L && s.mode != TrainingMode.CYCLING) {
+                    stepPeaksCooldownMs = now
+                    val updatedStatus = if (delta > 6.5 && s.mode == TrainingMode.RUNNING) "RUNNING" else s.motionStatus
+                    if (sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) == null) {
+                        val suppDist = if (s.signalQuality == GpsSignalQuality.NO_SIGNAL) {
+                            s.distanceMeters + strideMeters
+                        } else {
+                            s.distanceMeters
+                        }
+                        _telemetry.value = s.copy(
+                            steps = s.steps + 1,
+                            distanceMeters = suppDist,
+                            motionStatus = updatedStatus
+                        )
+                    } else if (updatedStatus != s.motionStatus) {
+                        _telemetry.value = s.copy(motionStatus = updatedStatus)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    private fun updateNotification(content: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val notif = ForgeNotificationHelper.buildTrackingNotification(
+            this,
+            "FORGE ${_telemetry.value.mode.label.uppercase(Locale.US)}",
+            content
+        )
+        manager.notify(NOTIF_ID, notif)
+    }
+
+    private fun stopTracking() {
+        timerJob?.cancel()
+        try {
+            fusedClient.removeLocationUpdates(locationCallback)
+        } catch (_: Exception) {}
+        sensorManager.unregisterListener(this)
+        _telemetry.value = _telemetry.value.copy(isTracking = false, isPaused = false)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onDestroy() {
+        stopTracking()
+        tts?.stop()
+        tts?.shutdown()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.example.forge.action.START_TRACKING"
+        const val ACTION_PAUSE = "com.example.forge.action.PAUSE_TRACKING"
+        const val ACTION_RESUME = "com.example.forge.action.RESUME_TRACKING"
+        const val ACTION_STOP = "com.example.forge.action.STOP_TRACKING"
+
+        const val EXTRA_MODE = "extra_mode"
+        const val EXTRA_WEIGHT_KG = "extra_weight_kg"
+        const val EXTRA_STRIDE_M = "extra_stride_m"
+        const val EXTRA_VOICE_INTERVAL_M = "extra_voice_interval_m"
+        const val EXTRA_USE_METRIC = "extra_use_metric"
+        const val NOTIF_ID = 4101
+
+        private val _telemetry = MutableStateFlow(TrackingTelemetry())
+        val telemetry: StateFlow<TrackingTelemetry> = _telemetry.asStateFlow()
+
+        fun resetTelemetry() {
+            _telemetry.value = TrackingTelemetry()
+        }
+
+        fun serializeRoute(points: List<RoutePoint>): String {
+            val arr = JSONArray()
+            points.forEach { p ->
+                arr.put(JSONObject().apply {
+                    put("lat", p.lat)
+                    put("lng", p.lng)
+                    put("alt", p.altitudeM)
+                    put("spd", p.speedMps.toDouble())
+                })
+            }
+            return arr.toString()
+        }
+
+        fun parseRoute(json: String): List<RoutePoint> {
+            if (json.isBlank()) return emptyList()
+            return try {
+                val arr = JSONArray(json)
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    RoutePoint(
+                        lat = o.optDouble("lat", 0.0),
+                        lng = o.optDouble("lng", 0.0),
+                        altitudeM = o.optDouble("alt", 0.0),
+                        speedMps = o.optDouble("spd", 0.0).toFloat()
+                    )
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+}

@@ -1,0 +1,191 @@
+package com.example.domain
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class EnergyBalanceBreakdown(
+    val bmrKcal: Int,
+    val dailyBaselineActivityKcal: Int,
+    val recordedExerciseKcal: Int,
+    val totalEstimatedExpenditureKcal: Int,
+    val caloriesConsumedKcal: Int,
+    val netBalanceKcal: Int,
+    val targetCaloriesKcal: Int,
+    val note: String
+)
+
+object EnergyBalanceCalculator {
+
+    /**
+     * Validated Mifflin-St Jeor equation for Basal Metabolic Rate (BMR).
+     */
+    fun calculateBmr(
+        weightKg: Double,
+        heightCm: Double,
+        ageYears: Int,
+        sex: String
+    ): Double {
+        val base = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * ageYears)
+        return when (sex.lowercase(Locale.US)) {
+            "female", "f" -> (base - 161.0).coerceAtLeast(1000.0)
+            "other" -> (base - 78.0).coerceAtLeast(1000.0)
+            else -> (base + 5.0).coerceAtLeast(1000.0)
+        }
+    }
+
+    /**
+     * Splits Total Daily Energy Expenditure WITHOUT double-counting recorded exercise:
+     * - Baseline NEAT uses a conservative non-exercise lifestyle factor (capped at 1.35x when logging workouts)
+     * - Recorded exercise calories from today's tracked sessions are added separately on top.
+     */
+    fun computeBreakdown(
+        weightKg: Double,
+        heightCm: Double,
+        ageYears: Int,
+        sex: String,
+        activityLevel: ActivityLevel,
+        goal: FitnessGoal,
+        caloriesConsumed: Int,
+        recordedExerciseKcal: Int
+    ): EnergyBalanceBreakdown {
+        val bmr = calculateBmr(weightKg, heightCm, ageYears, sex)
+        val fullTdee = bmr * activityLevel.multiplier
+
+        // Separate lifestyle/NEAT baseline so logged workouts are not double-counted.
+        val neatFactor = if (recordedExerciseKcal > 0) {
+            (activityLevel.multiplier - 1.0).coerceIn(0.15, 0.35)
+        } else {
+            (activityLevel.multiplier - 1.0).coerceAtLeast(0.20)
+        }
+        val baselineActivity = bmr * neatFactor
+        val totalExpenditure = (bmr + baselineActivity + recordedExerciseKcal).roundToInt()
+        val netBalance = caloriesConsumed - totalExpenditure
+        val safeMinimum = if (sex.lowercase(Locale.US).startsWith("f")) 1200 else 1500
+        val recommendedTarget = (fullTdee + goal.calorieDelta).roundToInt().coerceAtLeast(safeMinimum)
+
+        val note = if (recordedExerciseKcal > 0) {
+            "Baseline activity is capped to non-exercise movement so your logged workouts aren't double-counted."
+        } else {
+            "Log a workout to replace part of your estimated activity allowance with real session expenditure."
+        }
+
+        return EnergyBalanceBreakdown(
+            bmrKcal = bmr.roundToInt(),
+            dailyBaselineActivityKcal = baselineActivity.roundToInt(),
+            recordedExerciseKcal = recordedExerciseKcal,
+            totalEstimatedExpenditureKcal = totalExpenditure,
+            caloriesConsumedKcal = caloriesConsumed,
+            netBalanceKcal = netBalance,
+            targetCaloriesKcal = recommendedTarget,
+            note = note
+        )
+    }
+
+    fun estimateCardioCalories(
+        mode: TrainingMode,
+        durationSec: Int,
+        weightKg: Double,
+        distanceMeters: Double = 0.0
+    ): Int {
+        val hours = durationSec / 3600.0
+        if (hours <= 0.0) return 0
+        val met = when (mode) {
+            TrainingMode.RUNNING -> {
+                val kmh = if (durationSec > 0) (distanceMeters / 1000.0) / hours else 8.5
+                when {
+                    kmh >= 12.0 -> 11.5
+                    kmh >= 10.0 -> 9.8
+                    kmh >= 8.0 -> 8.3
+                    else -> 6.8
+                }
+            }
+            TrainingMode.WALKING -> 3.5
+            TrainingMode.CYCLING -> 7.5
+            TrainingMode.HIKING -> 6.0
+            TrainingMode.SKIPPING -> 11.0
+            TrainingMode.STRENGTH -> 5.5
+            TrainingMode.CALISTHENICS -> 6.5
+            TrainingMode.CUSTOM -> 5.0
+        }
+        return (met * weightKg * hours).roundToInt().coerceAtLeast(1)
+    }
+}
+
+object ForgeFormatters {
+    private val dateKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val displayDateFormat = SimpleDateFormat("EEE, MMM d", Locale.US)
+    private val shortDayFormat = SimpleDateFormat("EEE", Locale.US)
+
+    fun todayKey(): String = dateKeyFormat.format(Date())
+
+    fun dateKeyDaysAgo(daysAgo: Int): String {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
+        return dateKeyFormat.format(cal.time)
+    }
+
+    fun shortDayLabel(daysAgo: Int): String {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
+        return shortDayFormat.format(cal.time).uppercase(Locale.US)
+    }
+
+    fun displayToday(): String = displayDateFormat.format(Date()).uppercase(Locale.US)
+
+    fun formatDuration(totalSeconds: Long): String {
+        val s = totalSeconds.coerceAtLeast(0L)
+        val hrs = s / 3600
+        val mins = (s % 3600) / 60
+        val secs = s % 60
+        return if (hrs > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
+    fun formatPace(secPerKm: Int, useMetric: Boolean): String {
+        if (secPerKm <= 0 || secPerKm > 3600) return "--:--"
+        val adjusted = if (useMetric) secPerKm else (secPerKm * 1.60934).roundToInt()
+        val m = adjusted / 60
+        val s = adjusted % 60
+        val unit = if (useMetric) "/km" else "/mi"
+        return String.format(Locale.US, "%d:%02d%s", m, s, unit)
+    }
+
+    fun formatDistance(meters: Double, useMetric: Boolean): String {
+        return if (useMetric) {
+            String.format(Locale.US, "%.2f km", meters / 1000.0)
+        } else {
+            String.format(Locale.US, "%.2f mi", meters / 1609.344)
+        }
+    }
+
+    fun formatDistanceValue(meters: Double, useMetric: Boolean): String {
+        return if (useMetric) {
+            String.format(Locale.US, "%.2f", meters / 1000.0)
+        } else {
+            String.format(Locale.US, "%.2f", meters / 1609.344)
+        }
+    }
+
+    fun formatWeight(kg: Double, useMetric: Boolean): String {
+        return if (useMetric) {
+            String.format(Locale.US, "%.1f kg", kg)
+        } else {
+            String.format(Locale.US, "%.1f lb", kg * 2.20462)
+        }
+    }
+
+    fun formatSpeed(mps: Float, useMetric: Boolean): String {
+        val kmh = mps * 3.6
+        return if (useMetric) {
+            String.format(Locale.US, "%.1f km/h", kmh)
+        } else {
+            String.format(Locale.US, "%.1f mph", kmh / 1.60934)
+        }
+    }
+}

@@ -1,0 +1,357 @@
+package com.example.ui.viewmodel
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.ai.FoodScanAiService
+import com.example.data.local.*
+import com.example.data.repository.ForgeRepository
+import com.example.data.repository.StreakSummary
+import com.example.domain.*
+import com.example.notifications.ForgeReminderWorker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+private const val TAG = "ForgeViewModel"
+
+class ForgeViewModel(
+    val repository: ForgeRepository,
+    private val aiService: FoodScanAiService
+) : ViewModel() {
+
+    private val todayKey: String = ForgeFormatters.todayKey()
+
+    val profile: StateFlow<UserProfileEntity> = repository.profile
+        .map { it ?: ForgeSeedData.defaultProfile }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ForgeSeedData.defaultProfile)
+
+    val allFoods: StateFlow<List<FoodItemEntity>> = repository.allFoods
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayMeals: StateFlow<List<MealLogEntity>> = repository.mealsForDate(todayKey)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allMeals: StateFlow<List<MealLogEntity>> = repository.allMeals
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayWaterMl: StateFlow<Int> = repository.waterForDate(todayKey)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val activeFast: StateFlow<FastingSessionEntity?> = repository.activeFast
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val allFasts: StateFlow<List<FastingSessionEntity>> = repository.allFasts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dietPlans: StateFlow<List<DietPlanEntity>> = repository.dietPlans
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allWorkouts: StateFlow<List<WorkoutSessionEntity>> = repository.allWorkouts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayWorkouts: StateFlow<List<WorkoutSessionEntity>> = repository.workoutsForDate(todayKey)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val customModes: StateFlow<List<CustomTrainingModeEntity>> = repository.customModes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val challengeTasks: StateFlow<List<DailyChallengeTaskEntity>> = repository.challengeTasks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val bodyMeasurements: StateFlow<List<BodyMeasurementEntity>> = repository.bodyMeasurements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val achievements: StateFlow<List<AchievementEntity>> = repository.achievements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val notificationPrefs: StateFlow<List<NotificationPrefEntity>> = repository.notificationPrefs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val voiceIntervalMeters: StateFlow<Int> = repository.prefs.voiceIntervalMeters
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1000)
+
+    val selectedChallengeDay: StateFlow<Int> = repository.prefs.selectedChallengeDay
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+
+    val skipTargetSets: StateFlow<Int> = repository.prefs.skipTargetSets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 5)
+
+    val skipJumpsPerSet: StateFlow<Int> = repository.prefs.skipJumpsPerSet
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 100)
+
+    val skipRestSec: StateFlow<Int> = repository.prefs.skipRestSec
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 45)
+
+    val customFastingHours: StateFlow<Int> = repository.prefs.customFastingHours
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 16)
+
+    val customEatingHours: StateFlow<Int> = repository.prefs.customEatingHours
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 8)
+
+    val localPrivacyOnly: StateFlow<Boolean> = repository.prefs.localPrivacyOnly
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val streaks: StateFlow<StreakSummary> = combine(
+        allWorkouts, allMeals, allFasts, profile
+    ) { w, m, f, p ->
+        repository.computeStreaks(w, m, f, p)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StreakSummary())
+
+    val activeDietPlan: StateFlow<DietPlanEntity?> = dietPlans
+        .map { list -> list.firstOrNull { it.isActive } ?: list.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val energyBalance: StateFlow<EnergyBalanceBreakdown> = combine(
+        profile, todayMeals, todayWorkouts, activeDietPlan
+    ) { p, meals, workouts, plan ->
+        val consumed = meals.sumOf { it.calories }
+        val exerciseBurn = workouts.sumOf { it.caloriesBurned }
+        val calc = EnergyBalanceCalculator.computeBreakdown(
+            weightKg = p.currentWeightKg,
+            heightCm = p.heightCm,
+            ageYears = p.age,
+            sex = p.sex,
+            activityLevel = ActivityLevel.fromKey(p.activityLevel),
+            goal = FitnessGoal.fromKey(p.fitnessGoal),
+            caloriesConsumed = consumed,
+            recordedExerciseKcal = exerciseBurn
+        )
+        if (plan != null) calc.copy(targetCaloriesKcal = plan.calorieTarget) else calc
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        EnergyBalanceCalculator.computeBreakdown(78.0, 178.0, 26, "Male", ActivityLevel.MODERATE, FitnessGoal.FAT_LOSS, 0, 0)
+    )
+
+    private val _foodScanState = MutableStateFlow<FoodScanUiState>(FoodScanUiState.Idle)
+    val foodScanState: StateFlow<FoodScanUiState> = _foodScanState.asStateFlow()
+
+    private val _exportJson = MutableStateFlow<String?>(null)
+    val exportJson: StateFlow<String?> = _exportJson.asStateFlow()
+
+    private val _snackbarMessage = MutableStateFlow<String?>(null)
+    val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            repository.refreshAchievements()
+        }
+    }
+
+    fun clearSnackbar() {
+        _snackbarMessage.value = null
+    }
+
+    fun postMessage(msg: String) {
+        _snackbarMessage.value = msg
+    }
+
+    fun resetFoodScan() {
+        _foodScanState.value = FoodScanUiState.Idle
+    }
+
+    fun analyzeFoodPhoto(bitmap: Bitmap) {
+        viewModelScope.launch {
+            _foodScanState.value = FoodScanUiState.Analyzing
+            try {
+                val estimate = aiService.analyzeFoodImage(bitmap)
+                _foodScanState.value = FoodScanUiState.Success(estimate)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Food scan timed out", e)
+                _foodScanState.value = FoodScanUiState.Error(
+                    "AI analysis timed out. Please retry with a clear, well-lit photo."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Food scan failed", e)
+                _foodScanState.value = FoodScanUiState.Error(
+                    e.localizedMessage ?: "Failed to analyze food photo."
+                )
+            }
+        }
+    }
+
+    fun logMeal(meal: MealLogEntity) = viewModelScope.launch {
+        repository.logMeal(meal)
+        _snackbarMessage.value = "Logged ${meal.foodName} (${meal.calories} kcal)"
+    }
+
+    fun deleteMeal(meal: MealLogEntity) = viewModelScope.launch {
+        repository.deleteMeal(meal)
+    }
+
+    fun addFoodToDb(food: FoodItemEntity) = viewModelScope.launch {
+        repository.addFoodItem(food)
+        _snackbarMessage.value = "Saved ${food.name} to food database"
+    }
+
+    fun addWater(ml: Int) = viewModelScope.launch {
+        repository.addWater(ml)
+    }
+
+    fun resetTodayWater() = viewModelScope.launch {
+        repository.resetTodayWater()
+    }
+
+    fun startFast(schedule: FastingSchedule, customHours: Int = schedule.fastingHours) = viewModelScope.launch {
+        val hours = if (schedule == FastingSchedule.CUSTOM) customHours else schedule.fastingHours
+        repository.startFast(schedule.id, schedule.label, hours)
+        _snackbarMessage.value = "Started ${hours}h fasting window"
+    }
+
+    fun endFast(session: FastingSessionEntity) = viewModelScope.launch {
+        val reached = System.currentTimeMillis() >= session.targetEndTimeMs
+        repository.endActiveFast(session, markCompleted = reached)
+        _snackbarMessage.value = if (reached) "Fast completed!" else "Fast ended early"
+    }
+
+    fun saveCustomFastingWindow(fastHours: Int, eatHours: Int) = viewModelScope.launch {
+        repository.prefs.setCustomFastingWindow(fastHours, eatHours)
+    }
+
+    fun selectDietPlan(id: Int) = viewModelScope.launch {
+        repository.selectDietPlan(id)
+    }
+
+    fun saveDietPlan(plan: DietPlanEntity, activate: Boolean = true) = viewModelScope.launch {
+        repository.saveDietPlan(plan, activate)
+        _snackbarMessage.value = "Saved diet plan: ${plan.name}"
+    }
+
+    fun deleteDietPlan(plan: DietPlanEntity) = viewModelScope.launch {
+        repository.deleteDietPlan(plan)
+    }
+
+    fun saveWorkout(
+        workout: WorkoutSessionEntity,
+        strengthSets: List<StrengthSetEntity> = emptyList()
+    ) = viewModelScope.launch {
+        repository.saveWorkout(workout, strengthSets)
+        _snackbarMessage.value = "Saved ${workout.title}"
+    }
+
+    fun deleteWorkout(workout: WorkoutSessionEntity) = viewModelScope.launch {
+        repository.deleteWorkout(workout)
+    }
+
+    fun addCustomMode(mode: CustomTrainingModeEntity) = viewModelScope.launch {
+        repository.addCustomMode(mode)
+        _snackbarMessage.value = "Added custom mode: ${mode.name}"
+    }
+
+    fun deleteCustomMode(mode: CustomTrainingModeEntity) = viewModelScope.launch {
+        repository.deleteCustomMode(mode)
+    }
+
+    fun saveStepCalibration(strideMeters: Double) = viewModelScope.launch {
+        repository.saveStepCalibration(strideMeters)
+        _snackbarMessage.value = String.format(java.util.Locale.US, "Step length calibrated: %.2f m", strideMeters)
+    }
+
+    fun setVoiceInterval(meters: Int) = viewModelScope.launch {
+        repository.prefs.setVoiceIntervalMeters(meters)
+    }
+
+    fun setSkippingConfig(sets: Int, jumpsPerSet: Int, restSec: Int) = viewModelScope.launch {
+        repository.prefs.setSkippingConfig(sets, jumpsPerSet, restSec)
+    }
+
+    fun saveProfile(updated: UserProfileEntity) = viewModelScope.launch {
+        repository.saveProfile(updated)
+        _snackbarMessage.value = "Profile saved"
+    }
+
+    fun recordBodyMeasurement(weightKg: Double, waistCm: Double) = viewModelScope.launch {
+        repository.saveBodyMeasurement(weightKg, waistCm)
+        _snackbarMessage.value = "Recorded body metrics"
+    }
+
+    fun updateDashboardOrder(sections: List<DashboardSection>) = viewModelScope.launch {
+        repository.updateDashboardOrder(sections.joinToString(",") { it.key })
+    }
+
+    fun setSelectedChallengeDay(day: Int) = viewModelScope.launch {
+        repository.prefs.setSelectedChallengeDay(day)
+    }
+
+    fun toggleChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+        repository.toggleChallengeTask(task)
+    }
+
+    fun addChallengeTask(day: Int, title: String, frequency: String = "Daily", reminderTime: String = "") = viewModelScope.launch {
+        repository.addChallengeTask(
+            DailyChallengeTaskEntity(
+                dayNumber = day,
+                title = title.trim(),
+                frequency = frequency,
+                reminderTime = reminderTime.trim()
+            )
+        )
+    }
+
+    fun updateChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+        repository.updateChallengeTask(task)
+    }
+
+    fun deleteChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+        repository.deleteChallengeTask(task)
+    }
+
+    fun generateNextDay(nextDay: Int) = viewModelScope.launch {
+        repository.generateNextChallengeDay(nextDay, "FORGE Protocol")
+        repository.prefs.setSelectedChallengeDay(nextDay)
+        _snackbarMessage.value = "Generated Day $nextDay checklist"
+    }
+
+    fun createChallengePlan(name: String, days: Int) = viewModelScope.launch {
+        repository.createMultiDayChallenge(name, days)
+        _snackbarMessage.value = "Created $days-day challenge: $name"
+    }
+
+    fun updateNotificationPref(context: Context, pref: NotificationPrefEntity) = viewModelScope.launch {
+        repository.updateNotificationPref(pref)
+        ForgeReminderWorker.scheduleDailyReminder(
+            context = context,
+            uniqueKey = pref.key,
+            title = "FORGE · ${pref.title}",
+            message = pref.description,
+            hour = pref.hour,
+            minute = pref.minute,
+            enabled = pref.enabled
+        )
+    }
+
+    fun setLocalPrivacyOnly(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setLocalPrivacyOnly(enabled)
+    }
+
+    fun generateExportBackup() = viewModelScope.launch {
+        _exportJson.value = repository.exportBackupJson()
+    }
+
+    fun clearExportPreview() {
+        _exportJson.value = null
+    }
+
+    fun resetAllProgress() = viewModelScope.launch {
+        repository.resetAllProgress()
+        _snackbarMessage.value = "All workout and nutrition logs reset"
+    }
+
+    class Factory(
+        private val repository: ForgeRepository,
+        private val aiService: FoodScanAiService
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ForgeViewModel(repository, aiService) as T
+        }
+    }
+}
