@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +30,7 @@ import com.example.domain.ForgeFormatters
 import com.example.domain.GpsSignalQuality
 import com.example.domain.TrainingMode
 import com.example.sensors.StepCalibrationManager
+import com.example.sensors.VoiceCoach
 import com.example.sensors.WorkoutTrackingService
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -61,6 +63,12 @@ fun GpsWorkoutScreen(
     }
     var currentLocation by remember { mutableStateOf<GeoPoint?>(null) }
     var showFullscreenMap by remember { mutableStateOf(false) }
+    var localVoiceStatus by remember { mutableStateOf("") }
+    val previewVoiceCoach = remember { VoiceCoach(context) }
+
+    DisposableEffect(Unit) {
+        onDispose { previewVoiceCoach.shutdown() }
+    }
 
     LaunchedEffect(hasLocationPermission) {
         if (hasLocationPermission) {
@@ -238,8 +246,50 @@ fun GpsWorkoutScreen(
         // Voice announcements selector
         item {
             ForgeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
-                Text("VOICE ANNOUNCEMENT INTERVAL", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("VOICE ANNOUNCEMENT INTERVAL", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                    TextButton(
+                        onClick = {
+                            if (telemetry.isTracking) {
+                                context.startService(
+                                    Intent(context, WorkoutTrackingService::class.java).apply {
+                                        action = WorkoutTrackingService.ACTION_TEST_VOICE
+                                    }
+                                )
+                                if (previewVoiceCoach.isMediaMuted()) {
+                                    viewModel.postMessage("Media volume is muted — turn volume up to hear voice splits")
+                                }
+                            } else {
+                                val sample = "Voice splits ready. ${VoiceCoach.formatSplitAnnouncement(500.0, 165, profile.useMetric)}"
+                                val res = previewVoiceCoach.speak(sample)
+                                localVoiceStatus = when (res) {
+                                    VoiceCoach.SpeakResult.MUTED -> "Media volume is muted — turn volume up to hear voice splits"
+                                    VoiceCoach.SpeakResult.UNAVAILABLE -> "Text-to-speech engine unavailable on this device"
+                                    VoiceCoach.SpeakResult.WAITING_FOR_ENGINE -> "Starting voice engine..."
+                                    VoiceCoach.SpeakResult.SPOKEN -> "Test voice announcement played"
+                                }
+                                if (res == VoiceCoach.SpeakResult.MUTED || res == VoiceCoach.SpeakResult.UNAVAILABLE) {
+                                    viewModel.postMessage(localVoiceStatus)
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("test_voice_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Test voice announcement",
+                            tint = ForgeRed,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("TEST", color = ForgeRed, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "OFF", 500 to "500m", 1000 to "1 km", 2000 to "2 km").forEach { (m, lbl) ->
                         val sel = voiceInterval == m
@@ -250,7 +300,24 @@ fun GpsWorkoutScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .clickable { viewModel.setVoiceInterval(m) }
+                                .testTag("voice_interval_$m")
+                                .clickable {
+                                    viewModel.setVoiceInterval(m)
+                                    if (telemetry.isTracking) {
+                                        context.startService(
+                                            Intent(context, WorkoutTrackingService::class.java).apply {
+                                                action = WorkoutTrackingService.ACTION_UPDATE_VOICE_INTERVAL
+                                                putExtra(WorkoutTrackingService.EXTRA_VOICE_INTERVAL_M, m)
+                                            }
+                                        )
+                                    } else {
+                                        localVoiceStatus = if (m > 0) {
+                                            "Will announce every ${VoiceCoach.formatDistanceSpeech(m.toDouble(), profile.useMetric)}"
+                                        } else {
+                                            "Voice announcements off"
+                                        }
+                                    }
+                                }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(lbl, style = MaterialTheme.typography.labelSmall, color = ForgeWhite)
@@ -258,6 +325,20 @@ fun GpsWorkoutScreen(
                         }
                     }
                 }
+                val isMuted = previewVoiceCoach.isMediaMuted()
+                val statusText = when {
+                    isMuted && voiceInterval > 0 -> "Media volume is muted — turn up media volume to hear splits"
+                    telemetry.isTracking && telemetry.voiceStatus.isNotBlank() -> telemetry.voiceStatus
+                    localVoiceStatus.isNotBlank() -> localVoiceStatus
+                    voiceInterval > 0 -> "Speaks distance, time & pace even with screen off"
+                    else -> "Voice announcements turned off"
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isMuted && voiceInterval > 0) ForgeWarningColor else ForgeGreyDim
+                )
             }
         }
 

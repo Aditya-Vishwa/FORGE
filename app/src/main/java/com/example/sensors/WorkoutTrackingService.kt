@@ -13,7 +13,6 @@ import android.location.Location
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import androidx.core.app.ServiceCompat
 import com.example.domain.EnergyBalanceCalculator
 import com.example.domain.ForgeFormatters
@@ -65,7 +64,8 @@ data class TrackingTelemetry(
     val gpsAccuracyMeters: Float = 0f,
     val signalQuality: GpsSignalQuality = GpsSignalQuality.NO_SIGNAL,
     val route: List<RoutePoint> = emptyList(),
-    val statusNote: String = "Waiting for GPS lock..."
+    val statusNote: String = "Waiting for GPS lock...",
+    val voiceStatus: String = ""
 )
 
 class WorkoutTrackingService : Service(), SensorEventListener {
@@ -73,8 +73,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var fusedClient: FusedLocationProviderClient
     private lateinit var sensorManager: SensorManager
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private lateinit var voiceCoach: VoiceCoach
 
     private var timerJob: Job? = null
     private var lastLocation: Location? = null
@@ -101,12 +100,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         super.onCreate()
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                ttsReady = true
-            }
-        }
+        voiceCoach = VoiceCoach(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -121,13 +115,48 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                 nextVoiceMilestoneM = if (voiceIntervalMeters > 0) voiceIntervalMeters else Int.MAX_VALUE
                 startTracking(mode)
             }
+            ACTION_UPDATE_VOICE_INTERVAL -> {
+                val updatedInterval = intent.getIntExtra(EXTRA_VOICE_INTERVAL_M, voiceIntervalMeters)
+                voiceIntervalMeters = updatedInterval
+                val current = _telemetry.value
+                nextVoiceMilestoneM = computeNextMilestone(current.distanceMeters, voiceIntervalMeters)
+                val statusMsg = if (voiceIntervalMeters > 0) {
+                    val label = VoiceCoach.formatDistanceSpeech(voiceIntervalMeters.toDouble(), useMetric)
+                    val res = voiceCoach.speak("Voice updates set to every $label.")
+                    statusFromSpeakResult(res, "Next alert at ${VoiceCoach.formatDistanceSpeech(nextVoiceMilestoneM.toDouble(), useMetric)}")
+                } else {
+                    voiceCoach.speak("Voice updates off.")
+                    "Voice announcements off"
+                }
+                _telemetry.value = current.copy(voiceStatus = statusMsg)
+            }
+            ACTION_TEST_VOICE -> {
+                val current = _telemetry.value
+                val sampleDist = if (current.distanceMeters >= 50.0) current.distanceMeters else 500.0
+                val sampleSec = if (current.elapsedSec >= 10) current.elapsedSec else 165
+                val msg = if (current.distanceMeters >= 50.0) {
+                    VoiceCoach.formatSplitAnnouncement(sampleDist, sampleSec, useMetric)
+                } else {
+                    "Voice splits active. Sample update: ${VoiceCoach.formatSplitAnnouncement(sampleDist, sampleSec, useMetric)}"
+                }
+                val res = voiceCoach.speak(msg)
+                _telemetry.value = current.copy(
+                    voiceStatus = statusFromSpeakResult(res, "Test voice announcement played")
+                )
+            }
             ACTION_PAUSE -> {
                 _telemetry.value = _telemetry.value.copy(isPaused = true, motionStatus = "PAUSED")
                 updateNotification("Paused — ${ForgeFormatters.formatDistance(_telemetry.value.distanceMeters, useMetric)}")
+                if (voiceIntervalMeters > 0) {
+                    voiceCoach.speak("Workout paused.")
+                }
             }
             ACTION_RESUME -> {
                 lastLocation = null // avoid jump across pause location
                 _telemetry.value = _telemetry.value.copy(isPaused = false, motionStatus = "ACTIVE")
+                if (voiceIntervalMeters > 0) {
+                    voiceCoach.speak("Workout resumed.")
+                }
             }
             ACTION_STOP -> {
                 stopTracking()
@@ -141,13 +170,21 @@ class WorkoutTrackingService : Service(), SensorEventListener {
     private fun startTracking(mode: TrainingMode) {
         lastLocation = null
         lastElevationM = null
+        val startVoiceNote = if (voiceIntervalMeters > 0) {
+            val intervalSpeech = VoiceCoach.formatDistanceSpeech(voiceIntervalMeters.toDouble(), useMetric)
+            val res = voiceCoach.speak("Starting ${mode.label.lowercase(Locale.US)}. Voice updates every $intervalSpeech.")
+            statusFromSpeakResult(res, "Voice ready · Next alert at $intervalSpeech")
+        } else {
+            "Voice announcements off"
+        }
         _telemetry.value = TrackingTelemetry(
             isTracking = true,
             isPaused = false,
             mode = mode,
             startTimeMs = System.currentTimeMillis(),
             motionStatus = if (mode == TrainingMode.CYCLING) "CYCLING" else "READY",
-            statusNote = "Acquiring GPS signal..."
+            statusNote = "Acquiring GPS signal...",
+            voiceStatus = startVoiceNote
         )
 
         val notif = ForgeNotificationHelper.buildTrackingNotification(
@@ -321,19 +358,35 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             statusNote = "GPS ±${accuracy.roundToInt()}m"
         )
 
-        if (voiceIntervalMeters > 0 && totalDistance >= nextVoiceMilestoneM) {
-            announceProgress(totalDistance, current.elapsedSec)
-            nextVoiceMilestoneM += voiceIntervalMeters
-        }
+        checkVoiceMilestone(totalDistance, current.elapsedSec)
     }
 
-    private fun announceProgress(distanceM: Double, elapsedSec: Int) {
-        if (!ttsReady) return
-        val distLabel = ForgeFormatters.formatDistance(distanceM, useMetric)
-        val pace = if (distanceM > 50) (elapsedSec / (distanceM / 1000.0)).roundToInt() else 0
-        val paceSpeech = if (pace > 0) "${pace / 60} minutes ${pace % 60} seconds per kilometer" else "calculating pace"
-        val msg = "Distance $distLabel. Time ${ForgeFormatters.formatDuration(elapsedSec.toLong())}. Average pace $paceSpeech."
-        tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "forge_split")
+    private fun computeNextMilestone(currentDistanceM: Double, intervalM: Int): Int {
+        if (intervalM <= 0) return Int.MAX_VALUE
+        val completed = (currentDistanceM / intervalM).toInt()
+        return (completed + 1) * intervalM
+    }
+
+    private fun checkVoiceMilestone(distanceM: Double, elapsedSec: Int) {
+        if (voiceIntervalMeters <= 0 || distanceM < nextVoiceMilestoneM) return
+        val milestoneM = nextVoiceMilestoneM
+        while (nextVoiceMilestoneM <= distanceM) {
+            nextVoiceMilestoneM += voiceIntervalMeters
+        }
+        val msg = VoiceCoach.formatSplitAnnouncement(distanceM, elapsedSec, useMetric)
+        val res = voiceCoach.speak(msg)
+        val milestoneLabel = VoiceCoach.formatDistanceSpeech(milestoneM.toDouble(), useMetric)
+        val note = statusFromSpeakResult(res, "Announced $milestoneLabel split")
+        _telemetry.value = _telemetry.value.copy(voiceStatus = note)
+    }
+
+    private fun statusFromSpeakResult(result: VoiceCoach.SpeakResult, successText: String): String {
+        return when (result) {
+            VoiceCoach.SpeakResult.MUTED -> "Media volume is muted — turn volume up"
+            VoiceCoach.SpeakResult.UNAVAILABLE -> "Text-to-speech engine unavailable"
+            VoiceCoach.SpeakResult.WAITING_FOR_ENGINE -> "$successText (initializing voice...)"
+            VoiceCoach.SpeakResult.SPOKEN -> successText
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -351,6 +404,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                     s.distanceMeters
                 }
                 _telemetry.value = s.copy(steps = updatedSteps, distanceMeters = supplementaryDist)
+                if (supplementaryDist > s.distanceMeters) {
+                    checkVoiceMilestone(supplementaryDist, s.elapsedSec)
+                }
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 val x = event.values[0]
@@ -375,6 +431,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                             distanceMeters = suppDist,
                             motionStatus = updatedStatus
                         )
+                        if (suppDist > s.distanceMeters) {
+                            checkVoiceMilestone(suppDist, s.elapsedSec)
+                        }
                     } else if (updatedStatus != s.motionStatus) {
                         _telemetry.value = s.copy(motionStatus = updatedStatus)
                     }
@@ -407,8 +466,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         stopTracking()
-        tts?.stop()
-        tts?.shutdown()
+        voiceCoach.shutdown()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -420,6 +478,8 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         const val ACTION_PAUSE = "com.example.forge.action.PAUSE_TRACKING"
         const val ACTION_RESUME = "com.example.forge.action.RESUME_TRACKING"
         const val ACTION_STOP = "com.example.forge.action.STOP_TRACKING"
+        const val ACTION_UPDATE_VOICE_INTERVAL = "com.example.forge.action.UPDATE_VOICE_INTERVAL"
+        const val ACTION_TEST_VOICE = "com.example.forge.action.TEST_VOICE"
 
         const val EXTRA_MODE = "extra_mode"
         const val EXTRA_WEIGHT_KG = "extra_weight_kg"
