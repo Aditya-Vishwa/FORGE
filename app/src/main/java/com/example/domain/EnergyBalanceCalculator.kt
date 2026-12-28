@@ -108,6 +108,9 @@ object EnergyBalanceCalculator {
             TrainingMode.SKIPPING -> 11.0
             TrainingMode.STRENGTH -> 5.5
             TrainingMode.CALISTHENICS -> 6.5
+            TrainingMode.NO_EQUIPMENT -> 6.2
+            TrainingMode.STRETCHING -> 2.5
+            TrainingMode.MOBILITY -> 3.0
             TrainingMode.CUSTOM -> 5.0
         }
         return (met * weightKg * hours).roundToInt().coerceAtLeast(1)

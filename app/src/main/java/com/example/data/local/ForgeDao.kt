@@ -152,6 +152,9 @@ interface ForgeDao {
     @Update
     suspend fun updateChallengeTask(task: DailyChallengeTaskEntity)
 
+    @Update
+    suspend fun updateChallengeTasks(tasks: List<DailyChallengeTaskEntity>)
+
     @Delete
     suspend fun deleteChallengeTask(task: DailyChallengeTaskEntity)
 

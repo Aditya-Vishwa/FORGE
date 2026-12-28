@@ -12,10 +12,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,10 +25,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,7 +104,24 @@ fun ChallengesScreen(
     val availableDays = remember(tasks) {
         tasks.map { it.dayNumber }.distinct().sorted().ifEmpty { listOf(0, 1, 2, 3) }
     }
-    val dayTasks = remember(tasks, selectedDay) { tasks.filter { it.dayNumber == selectedDay } }
+    val dayTasks = remember(tasks, selectedDay) {
+        tasks.filter { it.dayNumber == selectedDay }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    }
+    val localOrder = remember { mutableStateListOf<DailyChallengeTaskEntity>() }
+    var draggingTaskId by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var itemHeightPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val itemSpacingPx = with(density) { 12.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+
+    LaunchedEffect(dayTasks) {
+        if (draggingTaskId == null) {
+            localOrder.clear()
+            localOrder.addAll(dayTasks)
+        }
+    }
+
     val doneCount = dayTasks.count { it.isCompleted }
     val pct = if (dayTasks.isNotEmpty()) (doneCount * 100) / dayTasks.size else 0
 
@@ -111,7 +136,7 @@ fun ChallengesScreen(
         item {
             ForgeTopBar(
                 title = "Daily Challenges",
-                subtitle = "Day $selectedDay Protocol · Notification alarms active",
+                subtitle = "Day $selectedDay Protocol · Drag handle to reorder",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showCreateChallengeDialog = true }) {
@@ -239,16 +264,89 @@ fun ChallengesScreen(
             }
         }
 
-        items(dayTasks, key = { it.id }) { task ->
+        itemsIndexed(localOrder, key = { _, t -> t.id }) { _, task ->
+            val isDragging = draggingTaskId == task.id
+            val cardModifier = Modifier
+                .fillMaxWidth()
+                .testTag("challenge_task_${task.id}")
+                .onSizeChanged { size ->
+                    if (size.height > 0 && itemHeightPx <= 0f) {
+                        itemHeightPx = size.height.toFloat()
+                    }
+                }
+                .zIndex(if (isDragging) 10f else 0f)
+                .graphicsLayer {
+                    translationY = if (isDragging) dragOffsetY else 0f
+                    scaleX = if (isDragging) 1.02f else 1f
+                    scaleY = if (isDragging) 1.02f else 1f
+                }
+
             ForgeCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("challenge_task_${task.id}"),
-                onClick = { editingTask = task },
-                borderColor = if (task.isCompleted) ForgeDarkRed else ForgeBorder,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                modifier = cardModifier,
+                onClick = { if (draggingTaskId == null) editingTask = task },
+                borderColor = when {
+                    isDragging -> ForgeRed
+                    task.isCompleted -> ForgeDarkRed
+                    else -> ForgeBorder
+                },
+                containerColor = if (isDragging) ForgeSurfaceElevated else ForgeCharcoal,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(width = 40.dp, height = 48.dp)
+                            .testTag("drag_handle_${task.id}")
+                            .pointerInput(task.id) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggingTaskId = task.id
+                                        dragOffsetY = 0f
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val step = (if (itemHeightPx > 0f) itemHeightPx else 180f) + itemSpacingPx
+                                        val currentIdx = localOrder.indexOfFirst { it.id == task.id }
+                                        if (currentIdx != -1) {
+                                            if (dragOffsetY > step * 0.55f && currentIdx < localOrder.lastIndex) {
+                                                val moved = localOrder.removeAt(currentIdx)
+                                                localOrder.add(currentIdx + 1, moved)
+                                                dragOffsetY -= step
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            } else if (dragOffsetY < -step * 0.55f && currentIdx > 0) {
+                                                val moved = localOrder.removeAt(currentIdx)
+                                                localOrder.add(currentIdx - 1, moved)
+                                                dragOffsetY += step
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val finalOrder = localOrder.toList()
+                                        draggingTaskId = null
+                                        dragOffsetY = 0f
+                                        viewModel.reorderChallengeTasks(finalOrder)
+                                    },
+                                    onDragCancel = {
+                                        draggingTaskId = null
+                                        dragOffsetY = 0f
+                                        localOrder.clear()
+                                        localOrder.addAll(dayTasks)
+                                    }
+                                )
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DragIndicator,
+                            contentDescription = "Drag to reorder task",
+                            tint = if (isDragging) ForgeRed else ForgeGreyDim,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Checkbox(
                         checked = task.isCompleted,
                         onCheckedChange = { viewModel.toggleChallengeTask(task) },

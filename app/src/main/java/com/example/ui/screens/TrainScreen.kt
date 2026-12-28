@@ -40,6 +40,9 @@ fun TrainScreen(
     onOpenSkipping: () -> Unit,
     onOpenStrength: () -> Unit,
     onOpenCalisthenics: () -> Unit,
+    onOpenNoEquipment: () -> Unit,
+    onOpenStretching: () -> Unit,
+    onOpenMobility: () -> Unit,
     onOpenCustomWorkout: (CustomTrainingModeEntity?) -> Unit,
     onOpenChallenges: () -> Unit
 ) {
@@ -58,6 +61,9 @@ fun TrainScreen(
             ModeEntry(TrainingMode.HIKING, "Hiking", "Trail route, elevation gain & pace", Icons.Default.Terrain, "mode_hiking"),
             ModeEntry(TrainingMode.STRENGTH, "Strength Training", "Exercise library, sets, weight & rest", Icons.Default.FitnessCenter, "mode_strength"),
             ModeEntry(TrainingMode.CALISTHENICS, "Calisthenics", "Bodyweight push-ups, pull-ups, planks", Icons.Default.AccessibilityNew, "mode_calisthenics"),
+            ModeEntry(TrainingMode.NO_EQUIPMENT, "No-Equipment", "Jumping jacks, lunges, sit-ups, leg raises", Icons.Default.SportsGymnastics, "mode_no_equipment"),
+            ModeEntry(TrainingMode.STRETCHING, "Stretching", "Guided flexibility holds & recovery", Icons.Default.SelfImprovement, "mode_stretching"),
+            ModeEntry(TrainingMode.MOBILITY, "Mobility Training", "Joint flow, spine, hips & shoulders", Icons.Default.AllInclusive, "mode_mobility"),
         )
     }
 
@@ -103,6 +109,9 @@ fun TrainScreen(
                         TrainingMode.SKIPPING -> onOpenSkipping()
                         TrainingMode.STRENGTH -> onOpenStrength()
                         TrainingMode.CALISTHENICS -> onOpenCalisthenics()
+                        TrainingMode.NO_EQUIPMENT -> onOpenNoEquipment()
+                        TrainingMode.STRETCHING -> onOpenStretching()
+                        TrainingMode.MOBILITY -> onOpenMobility()
                         TrainingMode.CUSTOM -> onOpenCustomWorkout(null)
                     }
                 },

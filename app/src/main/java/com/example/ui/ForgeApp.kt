@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.CustomTrainingModeEntity
 import com.example.domain.AppScreen
 import com.example.domain.BottomTab
+import com.example.domain.ExerciseCategory
 import com.example.domain.TrainingMode
 import com.example.ui.screens.*
 import com.example.ui.theme.*
@@ -171,6 +172,9 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                                         onOpenSkipping = { currentScreen = AppScreen.SKIPPING },
                                         onOpenStrength = { currentScreen = AppScreen.STRENGTH },
                                         onOpenCalisthenics = { currentScreen = AppScreen.CALISTHENICS },
+                                        onOpenNoEquipment = { currentScreen = AppScreen.NO_EQUIPMENT },
+                                        onOpenStretching = { currentScreen = AppScreen.STRETCHING },
+                                        onOpenMobility = { currentScreen = AppScreen.MOBILITY },
                                         onOpenCustomWorkout = { custom ->
                                             activeCustomMode = custom
                                             currentScreen = AppScreen.CUSTOM_WORKOUT
@@ -209,13 +213,31 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                             )
 
                             AppScreen.STRENGTH -> StrengthWorkoutScreen(
-                                isCalisthenics = false,
+                                category = ExerciseCategory.STRENGTH,
                                 viewModel = viewModel,
                                 onBack = { currentScreen = AppScreen.MAIN_TABS }
                             )
 
                             AppScreen.CALISTHENICS -> StrengthWorkoutScreen(
-                                isCalisthenics = true,
+                                category = ExerciseCategory.CALISTHENICS,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.NO_EQUIPMENT -> StrengthWorkoutScreen(
+                                category = ExerciseCategory.NO_EQUIPMENT,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.STRETCHING -> StrengthWorkoutScreen(
+                                category = ExerciseCategory.STRETCHING,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.MOBILITY -> StrengthWorkoutScreen(
+                                category = ExerciseCategory.MOBILITY,
                                 viewModel = viewModel,
                                 onBack = { currentScreen = AppScreen.MAIN_TABS }
                             )

@@ -35,12 +35,41 @@ import kotlin.math.sin
 private enum class ExerciseAnimType {
     PUSH_UP, SQUAT, BARBELL_SQUAT, PULL_UP, PLANK, LUNGE, BURPEE, DIP, MOUNTAIN_CLIMBER,
     BENCH_PRESS, DEADLIFT, OVERHEAD_PRESS, RDL, INCLINE_PRESS, BENT_ROW, FACE_PULL,
-    BICEP_CURL, TRICEP_PUSHDOWN, GENERIC
+    BICEP_CURL, TRICEP_PUSHDOWN,
+    JUMPING_JACK, SIT_UP, LEG_RAISE, HIGH_KNEES, GLUTE_BRIDGE, WALL_SIT, RUSSIAN_TWIST,
+    SUPERMAN, BICYCLE_CRUNCH,
+    HAMSTRING_STRETCH, HIP_FLEXOR_STRETCH, QUAD_STRETCH, CHILDS_POSE, COBRA_STRETCH,
+    SHOULDER_STRETCH, CAT_COW, THORACIC_ROTATION, ARM_CIRCLES, HIP_90_90, ANKLE_ROCK,
+    WORLDS_GREATEST_STRETCH,
+    GENERIC
 }
 
 private fun resolveAnimType(name: String): ExerciseAnimType {
     val n = name.lowercase()
     return when {
+        "world" in n && "greatest" in n -> ExerciseAnimType.WORLDS_GREATEST_STRETCH
+        "jumping jack" in n -> ExerciseAnimType.JUMPING_JACK
+        "sit-up" in n || "sit up" in n -> ExerciseAnimType.SIT_UP
+        "leg raise" in n -> ExerciseAnimType.LEG_RAISE
+        "high knee" in n -> ExerciseAnimType.HIGH_KNEES
+        "glute bridge" in n -> ExerciseAnimType.GLUTE_BRIDGE
+        "wall sit" in n -> ExerciseAnimType.WALL_SIT
+        "russian twist" in n -> ExerciseAnimType.RUSSIAN_TWIST
+        "bicycle" in n -> ExerciseAnimType.BICYCLE_CRUNCH
+        "superman" in n -> ExerciseAnimType.SUPERMAN
+        "hamstring" in n -> ExerciseAnimType.HAMSTRING_STRETCH
+        "hip flexor" in n -> ExerciseAnimType.HIP_FLEXOR_STRETCH
+        "quad" in n && "stretch" in n -> ExerciseAnimType.QUAD_STRETCH
+        "child" in n && "pose" in n -> ExerciseAnimType.CHILDS_POSE
+        "cobra" in n -> ExerciseAnimType.COBRA_STRETCH
+        "shoulder" in n && "stretch" in n -> ExerciseAnimType.SHOULDER_STRETCH
+        "chest opener" in n -> ExerciseAnimType.SHOULDER_STRETCH
+        "cat-cow" in n || "cat cow" in n -> ExerciseAnimType.CAT_COW
+        "thoracic" in n -> ExerciseAnimType.THORACIC_ROTATION
+        "arm circle" in n -> ExerciseAnimType.ARM_CIRCLES
+        "90/90" in n -> ExerciseAnimType.HIP_90_90
+        "ankle" in n -> ExerciseAnimType.ANKLE_ROCK
+        "deep squat" in n -> ExerciseAnimType.SQUAT
         "push-up" in n || "push up" in n -> ExerciseAnimType.PUSH_UP
         "burpee" in n -> ExerciseAnimType.BURPEE
         "mountain climber" in n -> ExerciseAnimType.MOUNTAIN_CLIMBER
@@ -149,6 +178,111 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
         "Extend forearms fully downward and split rope slightly at bottom.",
         "Control the cable up until forearms break parallel."
     )
+    ExerciseAnimType.JUMPING_JACK -> listOf(
+        "Land softly on the balls of your feet with knees slightly bent.",
+        "Sweep arms fully overhead as legs jump wide apart.",
+        "Maintain steady rhythm and keep core lightly braced."
+    )
+    ExerciseAnimType.SIT_UP -> listOf(
+        "Keep knees bent and feet anchored flat on the floor.",
+        "Curl torso upward with abs — avoid yanking your neck.",
+        "Lower back slowly vertebra by vertebra with control."
+    )
+    ExerciseAnimType.LEG_RAISE -> listOf(
+        "Press your lower back gently into the floor throughout.",
+        "Keep legs straight and lift smoothly to 90°.",
+        "Lower heels near the floor without arching your spine."
+    )
+    ExerciseAnimType.HIGH_KNEES -> listOf(
+        "Drive knees above hip height rapidly with tall posture.",
+        "Pump opposite arms briskly to keep balance and cadence.",
+        "Land quietly on your forefeet — never stomp your heels."
+    )
+    ExerciseAnimType.GLUTE_BRIDGE -> listOf(
+        "Place heels under knees about hip-width apart.",
+        "Drive through heels and squeeze glutes hard at the top.",
+        "Avoid overarching your lower back — pause 1 second at top."
+    )
+    ExerciseAnimType.WALL_SIT -> listOf(
+        "Slide down until thighs are parallel and knees sit at 90°.",
+        "Keep entire back and shoulders pressed flush against the wall.",
+        "Breathe evenly and distribute weight across both heels."
+    )
+    ExerciseAnimType.RUSSIAN_TWIST -> listOf(
+        "Lean torso back ~45° with chest proud and spine long.",
+        "Rotate shoulders side to side — not just swinging hands.",
+        "Keep lower body still and control every twist."
+    )
+    ExerciseAnimType.BICYCLE_CRUNCH -> listOf(
+        "Keep lower back flat against the mat on every rep.",
+        "Bring opposite elbow smoothly toward the driving knee.",
+        "Extend the free leg fully without rushing the tempo."
+    )
+    ExerciseAnimType.SUPERMAN -> listOf(
+        "Lift chest, arms, and thighs off the floor simultaneously.",
+        "Keep neck neutral — look slightly downward at the mat.",
+        "Hold the peak squeeze for 1–2 seconds before lowering."
+    )
+    ExerciseAnimType.HAMSTRING_STRETCH -> listOf(
+        "Hinge forward from the hips with a flat, neutral back.",
+        "Relax toes gently upward to feel a deep posterior stretch.",
+        "Exhale slowly and sink slightly deeper without bouncing."
+    )
+    ExerciseAnimType.HIP_FLEXOR_STRETCH -> listOf(
+        "Tuck your tailbone slightly under before shifting forward.",
+        "Keep torso tall — feel the stretch along the back hip front.",
+        "Hold calmly and switch sides for equal duration."
+    )
+    ExerciseAnimType.QUAD_STRETCH -> listOf(
+        "Keep knees close together and stand tall with core braced.",
+        "Gently draw your heel toward your glute without arching.",
+        "Hold steady and switch legs for balanced mobility."
+    )
+    ExerciseAnimType.CHILDS_POSE -> listOf(
+        "Sit hips back toward your heels while reaching hands far ahead.",
+        "Let chest and forehead settle gently toward the floor.",
+        "Take slow, deep belly breaths into your lower ribs."
+    )
+    ExerciseAnimType.COBRA_STRETCH -> listOf(
+        "Keep hips heavy on the mat and press gently through palms.",
+        "Draw shoulders down away from ears to open the chest.",
+        "Stop before any pinching sensation in your lower back."
+    )
+    ExerciseAnimType.SHOULDER_STRETCH -> listOf(
+        "Keep the stretched shoulder relaxed down away from your ear.",
+        "Pull smoothly across your chest until you feel a mild stretch.",
+        "Breathe deeply — switch arms after the hold timer."
+    )
+    ExerciseAnimType.CAT_COW -> listOf(
+        "Exhale as you round your spine high and tuck your chin (Cat).",
+        "Inhale as you drop your belly and lift your chest/gaze (Cow).",
+        "Move slowly through every segment of your spine."
+    )
+    ExerciseAnimType.THORACIC_ROTATION -> listOf(
+        "Keep hips square over your knees during the rotation.",
+        "Follow your reaching hand with your eyes to rotate the upper back.",
+        "Pause briefly at the top before threading down cleanly."
+    )
+    ExerciseAnimType.ARM_CIRCLES -> listOf(
+        "Keep torso tall and shoulders away from your ears.",
+        "Start with small controlled circles and expand gradually.",
+        "Perform equal reps forward and backward."
+    )
+    ExerciseAnimType.HIP_90_90 -> listOf(
+        "Keep both knees bent roughly 90° as you windshield-wiper legs.",
+        "Sit tall without collapsing forward through your chest.",
+        "Move deliberately through both internal and external hip rotation."
+    )
+    ExerciseAnimType.ANKLE_ROCK -> listOf(
+        "Keep your front heel glued completely flat to the floor.",
+        "Drive your knee forward straight over your second/third toe.",
+        "Pause 2 seconds at peak knee travel before rocking back."
+    )
+    ExerciseAnimType.WORLDS_GREATEST_STRETCH -> listOf(
+        "Step into a long lunge with the back leg straight and active.",
+        "Drop inside elbow near the front ankle, then rotate skyward.",
+        "Open chest fully at the top while keeping hips steady."
+    )
     ExerciseAnimType.GENERIC -> listOf(
         "Use a controlled lowering phase (2–3 seconds).",
         "Keep core braced and spine neutral throughout the rep.",
@@ -157,7 +291,19 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
 }
 
 private fun phaseLabel(type: ExerciseAnimType, p: Float): String = when (type) {
-    ExerciseAnimType.PLANK -> if (p < 0.5f) "BRACE & BREATHE" else "HOLD TENSION"
+    ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT -> if (p < 0.5f) "BRACE & BREATHE" else "HOLD TENSION"
+    ExerciseAnimType.HAMSTRING_STRETCH, ExerciseAnimType.HIP_FLEXOR_STRETCH,
+    ExerciseAnimType.QUAD_STRETCH, ExerciseAnimType.CHILDS_POSE,
+    ExerciseAnimType.COBRA_STRETCH, ExerciseAnimType.SHOULDER_STRETCH ->
+        if (p < 0.5f) "INHALE & RELAX" else "DEEPEN HOLD"
+    ExerciseAnimType.CAT_COW -> if (p < 0.5f) "CAT (ARCH)" else "COW (DROP)"
+    ExerciseAnimType.THORACIC_ROTATION, ExerciseAnimType.WORLDS_GREATEST_STRETCH ->
+        if (p < 0.5f) "ROTATE OPEN" else "RETURN"
+    ExerciseAnimType.HIGH_KNEES, ExerciseAnimType.BICYCLE_CRUNCH, ExerciseAnimType.RUSSIAN_TWIST, ExerciseAnimType.HIP_90_90 ->
+        if (p < 0.5f) "LEFT SIDE" else "RIGHT SIDE"
+    ExerciseAnimType.JUMPING_JACK -> if (p < 0.5f) "JUMP WIDE" else "SNAP IN"
+    ExerciseAnimType.SIT_UP, ExerciseAnimType.LEG_RAISE, ExerciseAnimType.GLUTE_BRIDGE, ExerciseAnimType.SUPERMAN ->
+        if (p < 0.48f) "LIFT & SQUEEZE" else "CONTROL DOWN"
     ExerciseAnimType.BURPEE -> when {
         p < 0.22f -> "SQUAT DOWN"
         p < 0.45f -> "PLANK / DROP"
@@ -184,8 +330,13 @@ fun ExerciseAnimationPreview(
     val durationMs = remember(animType, slowMo) {
         val base = when (animType) {
             ExerciseAnimType.BURPEE -> 2800
-            ExerciseAnimType.MOUNTAIN_CLIMBER -> 900
-            ExerciseAnimType.PLANK -> 2200
+            ExerciseAnimType.MOUNTAIN_CLIMBER, ExerciseAnimType.HIGH_KNEES -> 900
+            ExerciseAnimType.JUMPING_JACK -> 1050
+            ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT, ExerciseAnimType.CHILDS_POSE -> 2400
+            ExerciseAnimType.HAMSTRING_STRETCH, ExerciseAnimType.HIP_FLEXOR_STRETCH,
+            ExerciseAnimType.QUAD_STRETCH, ExerciseAnimType.COBRA_STRETCH,
+            ExerciseAnimType.SHOULDER_STRETCH, ExerciseAnimType.CAT_COW,
+            ExerciseAnimType.THORACIC_ROTATION, ExerciseAnimType.WORLDS_GREATEST_STRETCH -> 2600
             else -> 1900
         }
         if (slowMo) base * 2 else base
@@ -237,6 +388,27 @@ fun ExerciseAnimationPreview(
             ExerciseAnimType.FACE_PULL -> drawFacePull(rep)
             ExerciseAnimType.BICEP_CURL -> drawBicepCurl(rep)
             ExerciseAnimType.TRICEP_PUSHDOWN -> drawTricepPushdown(rep)
+            ExerciseAnimType.JUMPING_JACK -> drawJumpingJack(rep)
+            ExerciseAnimType.SIT_UP -> drawSitUp(rep)
+            ExerciseAnimType.LEG_RAISE -> drawLegRaise(rep)
+            ExerciseAnimType.HIGH_KNEES -> drawHighKnees(p)
+            ExerciseAnimType.GLUTE_BRIDGE -> drawGluteBridge(rep)
+            ExerciseAnimType.WALL_SIT -> drawWallSit(p)
+            ExerciseAnimType.RUSSIAN_TWIST -> drawRussianTwist(p)
+            ExerciseAnimType.SUPERMAN -> drawSuperman(rep)
+            ExerciseAnimType.BICYCLE_CRUNCH -> drawBicycleCrunch(p)
+            ExerciseAnimType.HAMSTRING_STRETCH -> drawHamstringStretch(rep)
+            ExerciseAnimType.HIP_FLEXOR_STRETCH -> drawHipFlexorStretch(rep)
+            ExerciseAnimType.QUAD_STRETCH -> drawQuadStretch(rep)
+            ExerciseAnimType.CHILDS_POSE -> drawChildsPose(p)
+            ExerciseAnimType.COBRA_STRETCH -> drawCobraStretch(rep)
+            ExerciseAnimType.SHOULDER_STRETCH -> drawShoulderStretch(rep)
+            ExerciseAnimType.CAT_COW -> drawCatCow(rep)
+            ExerciseAnimType.THORACIC_ROTATION -> drawThoracicRotation(rep)
+            ExerciseAnimType.ARM_CIRCLES -> drawArmCircles(p)
+            ExerciseAnimType.HIP_90_90 -> drawHip9090(rep)
+            ExerciseAnimType.ANKLE_ROCK -> drawAnkleRock(rep)
+            ExerciseAnimType.WORLDS_GREATEST_STRETCH -> drawWorldsGreatestStretch(rep)
             ExerciseAnimType.GENERIC -> drawGenericPulse(p)
         }
     }

@@ -206,6 +206,14 @@ class ForgeRepository(
         dao.deleteChallengeTask(task)
     }
 
+    suspend fun reorderChallengeTasks(ordered: List<DailyChallengeTaskEntity>) {
+        if (ordered.isEmpty()) return
+        val updated = ordered.mapIndexed { index, task ->
+            task.copy(sortOrder = index)
+        }
+        dao.updateChallengeTasks(updated)
+    }
+
     suspend fun generateNextChallengeDay(dayNumber: Int, setName: String) {
         val progressiveTasks = listOf(
             DailyChallengeTaskEntity(challengeSetName = setName, dayNumber = dayNumber, title = "Complete scheduled training session (+${(dayNumber * 2).coerceAtMost(20)}% focus)", sortOrder = 0),

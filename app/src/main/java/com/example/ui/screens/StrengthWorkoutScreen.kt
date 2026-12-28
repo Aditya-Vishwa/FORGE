@@ -32,7 +32,7 @@ private data class ActiveSetEntry(
 
 @Composable
 fun StrengthWorkoutScreen(
-    isCalisthenics: Boolean,
+    category: ExerciseCategory,
     viewModel: ForgeViewModel,
     onBack: () -> Unit
 ) {
@@ -44,9 +44,12 @@ fun StrengthWorkoutScreen(
     var showAddExerciseDialog by remember { mutableStateOf(false) }
     var previewExercise by remember { mutableStateOf<ExerciseTemplate?>(null) }
 
+    val usesWeight = category.usesWeight
+    val isStretchOrMobility = category == ExerciseCategory.STRETCHING || category == ExerciseCategory.MOBILITY
+
     val customExerciseTemplates = remember { mutableStateListOf<ExerciseTemplate>() }
-    val library = remember(isCalisthenics, customExerciseTemplates.size) {
-        DEFAULT_EXERCISES.filter { it.isCalisthenics == isCalisthenics } + customExerciseTemplates
+    val library = remember(category, customExerciseTemplates.size) {
+        DEFAULT_EXERCISES.filter { it.category == category } + customExerciseTemplates
     }
 
     LaunchedEffect(Unit) {
@@ -59,6 +62,15 @@ fun StrengthWorkoutScreen(
 
     val totalVolume = loggedSets.sumOf { it.reps * it.weightKg }
 
+    val librarySubtitle = when (category) {
+        ExerciseCategory.STRETCHING -> "Hold calmly · Tap any demo for form cues"
+        ExerciseCategory.MOBILITY -> "Controlled range · Tap any demo for slow-mo cues"
+        ExerciseCategory.NO_EQUIPMENT -> "Zero gear needed · Tap any demo for form cues"
+        else -> "Tap any animated demo for slow-mo & form cues"
+    }
+
+    val timerBannerPrefix = if (category == ExerciseCategory.STRETCHING) "NEXT HOLD IN" else "REST TIMER"
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -69,7 +81,7 @@ fun StrengthWorkoutScreen(
     ) {
         item {
             ForgeTopBar(
-                title = if (isCalisthenics) "Calisthenics" else "Strength Training",
+                title = category.label,
                 subtitle = "Timer ${ForgeFormatters.formatDuration(elapsedSec.toLong())} · ${loggedSets.size} sets",
                 onBack = onBack,
                 actions = {
@@ -87,7 +99,7 @@ fun StrengthWorkoutScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Timer, null, tint = ForgeRedBright)
                             Spacer(Modifier.width(8.dp))
-                            Text("REST TIMER: ${restCountdown}s", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
+                            Text("$timerBannerPrefix: ${restCountdown}s", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
                         }
                         TextButton(onClick = { restCountdown = 0 }) {
                             Text("SKIP", color = ForgeRedBright, style = MaterialTheme.typography.labelLarge)
@@ -101,8 +113,13 @@ fun StrengthWorkoutScreen(
             ForgeCard {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     ForgeStatBadge("Sets Logged", "${loggedSets.size}", ForgeRed, Modifier.weight(1f))
-                    ForgeStatBadge("Total Reps", "${loggedSets.sumOf { it.reps }}", ForgeWhite, Modifier.weight(1f))
-                    if (!isCalisthenics) {
+                    ForgeStatBadge(
+                        if (category == ExerciseCategory.STRETCHING) "Total Hold (s)" else "Total Reps",
+                        "${loggedSets.sumOf { it.reps }}",
+                        ForgeWhite,
+                        Modifier.weight(1f)
+                    )
+                    if (usesWeight) {
                         ForgeStatBadge("Volume", "${totalVolume.toInt()} kg", ForgeWhite, Modifier.weight(1f))
                     }
                 }
@@ -113,7 +130,7 @@ fun StrengthWorkoutScreen(
                     enabled = loggedSets.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val mode = if (isCalisthenics) TrainingMode.CALISTHENICS else TrainingMode.STRENGTH
+                        val mode = category.mode
                         val cals = EnergyBalanceCalculator.estimateCardioCalories(mode, elapsedSec, profile.currentWeightKg)
                         val entities = loggedSets.mapIndexed { idx, s ->
                             StrengthSetEntity(
@@ -128,13 +145,13 @@ fun StrengthWorkoutScreen(
                         viewModel.saveWorkout(
                             WorkoutSessionEntity(
                                 mode = mode.key,
-                                title = if (isCalisthenics) "Calisthenics Session" else "Strength Session",
+                                title = "${category.label} Session",
                                 dateKey = ForgeFormatters.todayKey(),
                                 startTimeMs = System.currentTimeMillis() - elapsedSec * 1000L,
                                 durationSec = elapsedSec.coerceAtLeast(1),
                                 totalSets = loggedSets.size,
                                 caloriesBurned = cals,
-                                notes = "Volume: ${totalVolume.toInt()} kg"
+                                notes = if (usesWeight) "Volume: ${totalVolume.toInt()} kg" else "${loggedSets.size} sets logged"
                             ),
                             strengthSets = entities
                         )
@@ -144,11 +161,11 @@ fun StrengthWorkoutScreen(
             }
         }
 
-        item { ForgeSectionHeader(title = "Exercise Library", subtitle = "Tap any animated demo for slow-mo & form cues") }
+        item { ForgeSectionHeader(title = "Exercise Library", subtitle = librarySubtitle) }
 
         items(library, key = { it.name }) { ex ->
             var repsText by remember(ex.name) { mutableStateOf(ex.defaultReps.toString()) }
-            var weightText by remember(ex.name) { mutableStateOf(if (isCalisthenics) "0" else "40") }
+            var weightText by remember(ex.name) { mutableStateOf(if (usesWeight) "40" else "0") }
             ForgeCard(contentPadding = PaddingValues(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -161,7 +178,11 @@ fun StrengthWorkoutScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ex.name.uppercase(), style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
-                        Text("${ex.muscleGroup} · Rest ${ex.defaultRestSec}s", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                        Text(
+                            "${ex.muscleGroup} · ${if (isStretchOrMobility) "Switch" else "Rest"} ${ex.defaultRestSec}s",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeGrey
+                        )
                         Spacer(Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -181,11 +202,11 @@ fun StrengthWorkoutScreen(
                     OutlinedTextField(
                         value = repsText,
                         onValueChange = { repsText = it },
-                        label = { Text("Reps/Sec") },
+                        label = { Text(category.unitLabel) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    if (!isCalisthenics) {
+                    if (usesWeight) {
                         OutlinedTextField(
                             value = weightText,
                             onValueChange = { weightText = it },
@@ -217,6 +238,7 @@ fun StrengthWorkoutScreen(
         if (loggedSets.isNotEmpty()) {
             item { ForgeSectionHeader(title = "Logged Sets") }
             items(loggedSets, key = { it.id }) { s ->
+                val unitText = if (category == ExerciseCategory.STRETCHING) "sec" else "reps"
                 Surface(
                     color = ForgeSurfaceElevated,
                     shape = MaterialTheme.shapes.small,
@@ -225,7 +247,7 @@ fun StrengthWorkoutScreen(
                 ) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            "${s.exerciseName} — ${s.reps} reps" + if (!isCalisthenics) " @ ${s.weightKg} kg" else "",
+                            "${s.exerciseName} — ${s.reps} $unitText" + if (usesWeight) " @ ${s.weightKg} kg" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = ForgeWhite
                         )
@@ -254,7 +276,15 @@ fun StrengthWorkoutScreen(
             confirmButton = {
                 TextButton(onClick = {
                     if (name.isNotBlank()) {
-                        customExerciseTemplates += ExerciseTemplate(name.trim(), group.ifBlank { "Custom" }, isCalisthenics, 3, 10, 60)
+                        customExerciseTemplates += ExerciseTemplate(
+                            name = name.trim(),
+                            muscleGroup = group.ifBlank { "Custom" },
+                            isCalisthenics = !usesWeight,
+                            defaultSets = if (isStretchOrMobility) 2 else 3,
+                            defaultReps = if (category == ExerciseCategory.STRETCHING) 40 else 10,
+                            defaultRestSec = if (isStretchOrMobility) 15 else 60,
+                            category = category
+                        )
                         showAddExerciseDialog = false
                     }
                 }) { Text("ADD", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }

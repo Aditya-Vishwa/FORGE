@@ -320,11 +320,15 @@ class ForgeViewModel(
         frequency: String = "Daily",
         reminderTime: String = ""
     ) = viewModelScope.launch {
+        val nextSortOrder = (challengeTasks.value
+            .filter { it.dayNumber == day }
+            .maxOfOrNull { it.sortOrder } ?: -1) + 1
         val draft = DailyChallengeTaskEntity(
             dayNumber = day,
             title = title.trim(),
             frequency = frequency,
-            reminderTime = reminderTime.trim()
+            reminderTime = reminderTime.trim(),
+            sortOrder = nextSortOrder
         )
         val newId = repository.addChallengeTask(draft).toInt()
         val saved = draft.copy(id = newId)
@@ -344,6 +348,10 @@ class ForgeViewModel(
             next != null -> "Reminder set for $next"
             else -> "Task updated"
         }
+    }
+
+    fun reorderChallengeTasks(ordered: List<DailyChallengeTaskEntity>) = viewModelScope.launch {
+        repository.reorderChallengeTasks(ordered)
     }
 
     fun deleteChallengeTask(context: Context, task: DailyChallengeTaskEntity) = viewModelScope.launch {

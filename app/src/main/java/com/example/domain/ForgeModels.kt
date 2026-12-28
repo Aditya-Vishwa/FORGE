@@ -64,6 +64,9 @@ enum class TrainingMode(val key: String, val label: String, val isGps: Boolean) 
     HIKING("hiking", "Hiking", true),
     STRENGTH("strength", "Strength Training", false),
     CALISTHENICS("calisthenics", "Calisthenics", false),
+    NO_EQUIPMENT("no_equipment", "No-Equipment", false),
+    STRETCHING("stretching", "Stretching", false),
+    MOBILITY("mobility", "Mobility Training", false),
     CUSTOM("custom", "Custom Workout", false);
 
     companion object {
@@ -144,37 +147,78 @@ sealed interface FoodScanUiState {
     data class Error(val message: String) : FoodScanUiState
 }
 
+enum class ExerciseCategory(val label: String, val mode: TrainingMode, val usesWeight: Boolean, val unitLabel: String) {
+    STRENGTH("Strength Training", TrainingMode.STRENGTH, true, "Reps"),
+    CALISTHENICS("Calisthenics", TrainingMode.CALISTHENICS, false, "Reps/Sec"),
+    NO_EQUIPMENT("No-Equipment Workout", TrainingMode.NO_EQUIPMENT, false, "Reps/Sec"),
+    STRETCHING("Stretching", TrainingMode.STRETCHING, false, "Sec Hold"),
+    MOBILITY("Mobility Training", TrainingMode.MOBILITY, false, "Reps/Sec")
+}
+
 data class ExerciseTemplate(
     val name: String,
     val muscleGroup: String,
     val isCalisthenics: Boolean,
     val defaultSets: Int,
     val defaultReps: Int,
-    val defaultRestSec: Int
+    val defaultRestSec: Int,
+    val category: ExerciseCategory = if (isCalisthenics) ExerciseCategory.CALISTHENICS else ExerciseCategory.STRENGTH
 )
 
 val DEFAULT_EXERCISES = listOf(
     // Strength
-    ExerciseTemplate("Barbell Back Squat", "Legs", false, 4, 8, 120),
-    ExerciseTemplate("Barbell Bench Press", "Chest", false, 4, 8, 90),
-    ExerciseTemplate("Conventional Deadlift", "Back / Posterior", false, 3, 5, 150),
-    ExerciseTemplate("Overhead Barbell Press", "Shoulders", false, 4, 8, 90),
-    ExerciseTemplate("Weighted Pull-Up / Lat Pulldown", "Back", false, 3, 10, 90),
-    ExerciseTemplate("Romanian Deadlift", "Hamstrings", false, 3, 10, 90),
-    ExerciseTemplate("Dumbbell Incline Press", "Chest", false, 3, 10, 75),
-    ExerciseTemplate("Barbell Bent-Over Row", "Back", false, 4, 8, 90),
-    ExerciseTemplate("Cable Face Pull", "Rear Delts", false, 3, 15, 60),
-    ExerciseTemplate("Dumbbell Bicep Curl", "Arms", false, 3, 12, 60),
-    ExerciseTemplate("Tricep Rope Pushdown", "Arms", false, 3, 12, 60),
+    ExerciseTemplate("Barbell Back Squat", "Legs", false, 4, 8, 120, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Barbell Bench Press", "Chest", false, 4, 8, 90, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Conventional Deadlift", "Back / Posterior", false, 3, 5, 150, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Overhead Barbell Press", "Shoulders", false, 4, 8, 90, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Weighted Pull-Up / Lat Pulldown", "Back", false, 3, 10, 90, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Romanian Deadlift", "Hamstrings", false, 3, 10, 90, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Dumbbell Incline Press", "Chest", false, 3, 10, 75, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Barbell Bent-Over Row", "Back", false, 4, 8, 90, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Cable Face Pull", "Rear Delts", false, 3, 15, 60, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Dumbbell Bicep Curl", "Arms", false, 3, 12, 60, ExerciseCategory.STRENGTH),
+    ExerciseTemplate("Tricep Rope Pushdown", "Arms", false, 3, 12, 60, ExerciseCategory.STRENGTH),
     // Calisthenics
-    ExerciseTemplate("Push-Ups", "Chest / Triceps", true, 4, 15, 60),
-    ExerciseTemplate("Bodyweight Squats", "Legs", true, 4, 20, 60),
-    ExerciseTemplate("Pull-Ups", "Back / Biceps", true, 4, 8, 90),
-    ExerciseTemplate("Plank Hold (sec)", "Core", true, 3, 60, 45),
-    ExerciseTemplate("Walking Lunges", "Legs", true, 3, 16, 60),
-    ExerciseTemplate("Burpees", "Full Body", true, 4, 12, 60),
-    ExerciseTemplate("Dips", "Chest / Triceps", true, 3, 12, 75),
-    ExerciseTemplate("Mountain Climbers", "Core / Conditioning", true, 3, 30, 45),
+    ExerciseTemplate("Push-Ups", "Chest / Triceps", true, 4, 15, 60, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Bodyweight Squats", "Legs", true, 4, 20, 60, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Pull-Ups", "Back / Biceps", true, 4, 8, 90, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Plank Hold (sec)", "Core", true, 3, 60, 45, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Walking Lunges", "Legs", true, 3, 16, 60, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Burpees", "Full Body", true, 4, 12, 60, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Dips", "Chest / Triceps", true, 3, 12, 75, ExerciseCategory.CALISTHENICS),
+    ExerciseTemplate("Mountain Climbers", "Core / Conditioning", true, 3, 30, 45, ExerciseCategory.CALISTHENICS),
+    // No-Equipment Bodyweight & Conditioning
+    ExerciseTemplate("Jumping Jacks", "Full Body / Cardio", true, 3, 40, 30, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Lunges", "Legs / Glutes", true, 3, 20, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Sit-Ups", "Core / Abs", true, 3, 20, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Leg Raises", "Lower Abs", true, 3, 15, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("High Knees", "Cardio / Legs", true, 3, 40, 30, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Glute Bridge", "Glutes / Hamstrings", true, 3, 15, 40, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Wall Sit (sec)", "Quads / Endurance", true, 3, 45, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Russian Twists", "Obliques / Core", true, 3, 24, 40, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Bicycle Crunches", "Core / Obliques", true, 3, 24, 40, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Superman Hold (sec)", "Lower Back", true, 3, 30, 30, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Push-Ups", "Chest / Triceps", true, 3, 15, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Bodyweight Squats", "Legs", true, 3, 20, 45, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Burpees", "Full Body", true, 3, 10, 60, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Mountain Climbers", "Core / Conditioning", true, 3, 30, 40, ExerciseCategory.NO_EQUIPMENT),
+    ExerciseTemplate("Plank Hold (sec)", "Core", true, 3, 45, 40, ExerciseCategory.NO_EQUIPMENT),
+    // Stretching
+    ExerciseTemplate("Hamstring Stretch", "Hamstrings / Back", true, 2, 45, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Hip Flexor Stretch", "Hip Flexors", true, 2, 45, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Quad Stretch", "Quadriceps", true, 2, 40, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Child's Pose", "Back / Shoulders", true, 2, 60, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Cobra Stretch", "Abs / Spine", true, 2, 40, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Cross-Body Shoulder Stretch", "Shoulders", true, 2, 30, 15, ExerciseCategory.STRETCHING),
+    ExerciseTemplate("Chest Opener Stretch", "Chest / Front Delts", true, 2, 40, 15, ExerciseCategory.STRETCHING),
+    // Mobility Training
+    ExerciseTemplate("Cat-Cow Flow", "Spine / Core", true, 2, 12, 20, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("World's Greatest Stretch", "Full Body / Hips", true, 2, 8, 25, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("Thoracic Rotations", "Upper Back", true, 2, 10, 20, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("90/90 Hip Switches", "Hips", true, 2, 10, 20, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("Arm Circles", "Shoulders", true, 2, 20, 15, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("Ankle Dorsiflexion Rocks", "Ankles / Calves", true, 2, 12, 15, ExerciseCategory.MOBILITY),
+    ExerciseTemplate("Deep Squat Hold & Pry", "Hips / Ankles", true, 2, 45, 25, ExerciseCategory.MOBILITY),
 )
 
 enum class AppScreen {
@@ -183,6 +227,9 @@ enum class AppScreen {
     SKIPPING,
     STRENGTH,
     CALISTHENICS,
+    NO_EQUIPMENT,
+    STRETCHING,
+    MOBILITY,
     FOOD_SCANNER,
     ENERGY_BALANCE,
     CHALLENGES,
