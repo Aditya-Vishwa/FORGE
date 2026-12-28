@@ -111,6 +111,7 @@ object EnergyBalanceCalculator {
             TrainingMode.NO_EQUIPMENT -> 6.2
             TrainingMode.STRETCHING -> 2.5
             TrainingMode.MOBILITY -> 3.0
+            TrainingMode.FACE_NECK -> 1.8
             TrainingMode.CUSTOM -> 5.0
         }
         return (met * weightKg * hours).roundToInt().coerceAtLeast(1)

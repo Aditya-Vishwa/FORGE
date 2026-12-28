@@ -67,6 +67,7 @@ enum class TrainingMode(val key: String, val label: String, val isGps: Boolean) 
     NO_EQUIPMENT("no_equipment", "No-Equipment", false),
     STRETCHING("stretching", "Stretching", false),
     MOBILITY("mobility", "Mobility Training", false),
+    FACE_NECK("face_neck", "Face, Jaw & Neck", false),
     CUSTOM("custom", "Custom Workout", false);
 
     companion object {
@@ -152,7 +153,8 @@ enum class ExerciseCategory(val label: String, val mode: TrainingMode, val usesW
     CALISTHENICS("Calisthenics", TrainingMode.CALISTHENICS, false, "Reps/Sec"),
     NO_EQUIPMENT("No-Equipment Workout", TrainingMode.NO_EQUIPMENT, false, "Reps/Sec"),
     STRETCHING("Stretching", TrainingMode.STRETCHING, false, "Sec Hold"),
-    MOBILITY("Mobility Training", TrainingMode.MOBILITY, false, "Reps/Sec")
+    MOBILITY("Mobility Training", TrainingMode.MOBILITY, false, "Reps/Sec"),
+    FACE_NECK("Face, Jaw & Neck", TrainingMode.FACE_NECK, false, "Reps/Sec")
 }
 
 data class ExerciseTemplate(
@@ -219,6 +221,24 @@ val DEFAULT_EXERCISES = listOf(
     ExerciseTemplate("Arm Circles", "Shoulders", true, 2, 20, 15, ExerciseCategory.MOBILITY),
     ExerciseTemplate("Ankle Dorsiflexion Rocks", "Ankles / Calves", true, 2, 12, 15, ExerciseCategory.MOBILITY),
     ExerciseTemplate("Deep Squat Hold & Pry", "Hips / Ankles", true, 2, 45, 25, ExerciseCategory.MOBILITY),
+    // Facial Exercises
+    ExerciseTemplate("Cheekbone Lift (Smile Hold)", "Cheeks / Mid-Face", true, 2, 30, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Cheek Puff & Transfer", "Cheeks / Mouth", true, 2, 20, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Brow Lift & Resistance", "Forehead / Eyes", true, 2, 15, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Eye Squeeze & Release", "Eye Area", true, 2, 15, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Fish Face Sculpt", "Cheeks / Jaw", true, 2, 30, 15, ExerciseCategory.FACE_NECK),
+    // Jawline Exercises
+    ExerciseTemplate("Chin Lift (Sky Kiss)", "Jawline / Front Neck", true, 2, 15, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Mewing Posture Hold", "Jaw / Tongue Posture", true, 2, 45, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Vowel Stretch (O-E)", "Jawline / Lips", true, 2, 15, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Jaw Jut & Release", "Jaw / Chin", true, 2, 12, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Tongue-to-Roof Press", "Submental / Jaw", true, 2, 15, 15, ExerciseCategory.FACE_NECK),
+    // Neck Exercises
+    ExerciseTemplate("Chin Tucks", "Deep Neck Flexors", true, 3, 12, 20, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Side Neck Tilt Stretch", "Side Neck / Traps", true, 2, 30, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Neck Rotation (L/R)", "Neck Mobility", true, 2, 12, 15, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Neck Flexion & Extension", "Front & Back Neck", true, 2, 10, 20, ExerciseCategory.FACE_NECK),
+    ExerciseTemplate("Isometric Neck Press", "Neck Strength", true, 2, 20, 20, ExerciseCategory.FACE_NECK),
 )
 
 enum class AppScreen {
@@ -230,6 +250,7 @@ enum class AppScreen {
     NO_EQUIPMENT,
     STRETCHING,
     MOBILITY,
+    FACE_NECK,
     FOOD_SCANNER,
     ENERGY_BALANCE,
     CHALLENGES,

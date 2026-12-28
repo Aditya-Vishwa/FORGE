@@ -175,6 +175,7 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                                         onOpenNoEquipment = { currentScreen = AppScreen.NO_EQUIPMENT },
                                         onOpenStretching = { currentScreen = AppScreen.STRETCHING },
                                         onOpenMobility = { currentScreen = AppScreen.MOBILITY },
+                                        onOpenFaceNeck = { currentScreen = AppScreen.FACE_NECK },
                                         onOpenCustomWorkout = { custom ->
                                             activeCustomMode = custom
                                             currentScreen = AppScreen.CUSTOM_WORKOUT
@@ -238,6 +239,12 @@ fun ForgeApp(viewModel: ForgeViewModel) {
 
                             AppScreen.MOBILITY -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.MOBILITY,
+                                viewModel = viewModel,
+                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                            )
+
+                            AppScreen.FACE_NECK -> StrengthWorkoutScreen(
+                                category = ExerciseCategory.FACE_NECK,
                                 viewModel = viewModel,
                                 onBack = { currentScreen = AppScreen.MAIN_TABS }
                             )

@@ -43,6 +43,7 @@ fun TrainScreen(
     onOpenNoEquipment: () -> Unit,
     onOpenStretching: () -> Unit,
     onOpenMobility: () -> Unit,
+    onOpenFaceNeck: () -> Unit,
     onOpenCustomWorkout: (CustomTrainingModeEntity?) -> Unit,
     onOpenChallenges: () -> Unit
 ) {
@@ -64,6 +65,7 @@ fun TrainScreen(
             ModeEntry(TrainingMode.NO_EQUIPMENT, "No-Equipment", "Jumping jacks, lunges, sit-ups, leg raises", Icons.Default.SportsGymnastics, "mode_no_equipment"),
             ModeEntry(TrainingMode.STRETCHING, "Stretching", "Guided flexibility holds & recovery", Icons.Default.SelfImprovement, "mode_stretching"),
             ModeEntry(TrainingMode.MOBILITY, "Mobility Training", "Joint flow, spine, hips & shoulders", Icons.Default.AllInclusive, "mode_mobility"),
+            ModeEntry(TrainingMode.FACE_NECK, "Face, Jaw & Neck", "Facial sculpt, jawline holds & neck care", Icons.Default.Face, "mode_face_neck"),
         )
     }
 
@@ -112,6 +114,7 @@ fun TrainScreen(
                         TrainingMode.NO_EQUIPMENT -> onOpenNoEquipment()
                         TrainingMode.STRETCHING -> onOpenStretching()
                         TrainingMode.MOBILITY -> onOpenMobility()
+                        TrainingMode.FACE_NECK -> onOpenFaceNeck()
                         TrainingMode.CUSTOM -> onOpenCustomWorkout(null)
                     }
                 },

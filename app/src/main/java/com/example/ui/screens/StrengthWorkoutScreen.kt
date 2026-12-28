@@ -45,7 +45,9 @@ fun StrengthWorkoutScreen(
     var previewExercise by remember { mutableStateOf<ExerciseTemplate?>(null) }
 
     val usesWeight = category.usesWeight
-    val isStretchOrMobility = category == ExerciseCategory.STRETCHING || category == ExerciseCategory.MOBILITY
+    val isStretchOrMobility = category == ExerciseCategory.STRETCHING ||
+        category == ExerciseCategory.MOBILITY ||
+        category == ExerciseCategory.FACE_NECK
 
     val customExerciseTemplates = remember { mutableStateListOf<ExerciseTemplate>() }
     val library = remember(category, customExerciseTemplates.size) {
@@ -63,10 +65,11 @@ fun StrengthWorkoutScreen(
     val totalVolume = loggedSets.sumOf { it.reps * it.weightKg }
 
     val librarySubtitle = when (category) {
-        ExerciseCategory.STRETCHING -> "Hold calmly · Tap any demo for form cues"
-        ExerciseCategory.MOBILITY -> "Controlled range · Tap any demo for slow-mo cues"
-        ExerciseCategory.NO_EQUIPMENT -> "Zero gear needed · Tap any demo for form cues"
-        else -> "Tap any animated demo for slow-mo & form cues"
+        ExerciseCategory.STRETCHING -> "Hold calmly · Tap any cartoon demo for form cues"
+        ExerciseCategory.MOBILITY -> "Controlled range · Tap any cartoon demo for cues"
+        ExerciseCategory.NO_EQUIPMENT -> "Zero gear needed · Tap any cartoon demo for cues"
+        ExerciseCategory.FACE_NECK -> "Move gently · Tap any face demo for form cues"
+        else -> "Tap any cartoon demo for slow-mo & form cues"
     }
 
     val timerBannerPrefix = if (category == ExerciseCategory.STRETCHING) "NEXT HOLD IN" else "REST TIMER"

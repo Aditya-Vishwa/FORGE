@@ -16,9 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -41,12 +39,39 @@ private enum class ExerciseAnimType {
     HAMSTRING_STRETCH, HIP_FLEXOR_STRETCH, QUAD_STRETCH, CHILDS_POSE, COBRA_STRETCH,
     SHOULDER_STRETCH, CAT_COW, THORACIC_ROTATION, ARM_CIRCLES, HIP_90_90, ANKLE_ROCK,
     WORLDS_GREATEST_STRETCH,
+    CHEEK_LIFT, CHEEK_PUFF, BROW_LIFT, EYE_SQUEEZE, FISH_FACE,
+    CHIN_LIFT, MEWING, VOWEL_STRETCH, JAW_JUT, TONGUE_PRESS,
+    CHIN_TUCK, SIDE_NECK_TILT, NECK_ROTATION, NECK_FLEXION, ISOMETRIC_NECK,
     GENERIC
+}
+
+private fun ExerciseAnimType.isCloseUpFace(): Boolean = when (this) {
+    ExerciseAnimType.CHEEK_LIFT, ExerciseAnimType.CHEEK_PUFF, ExerciseAnimType.BROW_LIFT,
+    ExerciseAnimType.EYE_SQUEEZE, ExerciseAnimType.FISH_FACE, ExerciseAnimType.CHIN_LIFT,
+    ExerciseAnimType.MEWING, ExerciseAnimType.VOWEL_STRETCH, ExerciseAnimType.JAW_JUT,
+    ExerciseAnimType.TONGUE_PRESS, ExerciseAnimType.CHIN_TUCK, ExerciseAnimType.SIDE_NECK_TILT,
+    ExerciseAnimType.NECK_ROTATION, ExerciseAnimType.NECK_FLEXION, ExerciseAnimType.ISOMETRIC_NECK -> true
+    else -> false
 }
 
 private fun resolveAnimType(name: String): ExerciseAnimType {
     val n = name.lowercase()
     return when {
+        "cheekbone" in n || "cheek lift" in n -> ExerciseAnimType.CHEEK_LIFT
+        "cheek puff" in n -> ExerciseAnimType.CHEEK_PUFF
+        "brow lift" in n -> ExerciseAnimType.BROW_LIFT
+        "eye squeeze" in n -> ExerciseAnimType.EYE_SQUEEZE
+        "fish face" in n -> ExerciseAnimType.FISH_FACE
+        "chin lift" in n || "sky kiss" in n -> ExerciseAnimType.CHIN_LIFT
+        "mewing" in n -> ExerciseAnimType.MEWING
+        "vowel" in n || "o-e" in n -> ExerciseAnimType.VOWEL_STRETCH
+        "jaw jut" in n -> ExerciseAnimType.JAW_JUT
+        "tongue" in n -> ExerciseAnimType.TONGUE_PRESS
+        "chin tuck" in n -> ExerciseAnimType.CHIN_TUCK
+        "side neck" in n -> ExerciseAnimType.SIDE_NECK_TILT
+        "neck rotation" in n -> ExerciseAnimType.NECK_ROTATION
+        "neck flexion" in n -> ExerciseAnimType.NECK_FLEXION
+        "isometric neck" in n -> ExerciseAnimType.ISOMETRIC_NECK
         "world" in n && "greatest" in n -> ExerciseAnimType.WORLDS_GREATEST_STRETCH
         "jumping jack" in n -> ExerciseAnimType.JUMPING_JACK
         "sit-up" in n || "sit up" in n -> ExerciseAnimType.SIT_UP
@@ -283,6 +308,81 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
         "Drop inside elbow near the front ankle, then rotate skyward.",
         "Open chest fully at the top while keeping hips steady."
     )
+    ExerciseAnimType.CHEEK_LIFT -> listOf(
+        "Smile gently and lift your cheekbones straight up toward your eyes.",
+        "Keep eyes relaxed — avoid scrunching your crow's feet hard.",
+        "Hold the lift smoothly, breathe through your nose, then relax."
+    )
+    ExerciseAnimType.CHEEK_PUFF -> listOf(
+        "Close lips softly and fill your cheeks with air.",
+        "Transfer the air slowly from left cheek to right cheek.",
+        "Keep shoulders relaxed and jaw unclenched."
+    )
+    ExerciseAnimType.BROW_LIFT -> listOf(
+        "Rest fingertips lightly above your eyebrows for gentle resistance.",
+        "Lift brows softly against your fingers without wrinkling hard.",
+        "Hold 2 seconds, relax completely, and repeat smoothly."
+    )
+    ExerciseAnimType.EYE_SQUEEZE -> listOf(
+        "Close eyes softly and engage lower eyelids slightly.",
+        "Pause 2 seconds without straining your forehead or jaw.",
+        "Open eyes wide and blink calmly between reps."
+    )
+    ExerciseAnimType.FISH_FACE -> listOf(
+        "Gently suck cheeks inward while pursing lips like a fish.",
+        "Hold light tension — do not bite the inside of your cheeks.",
+        "Relax completely after each hold to release jaw tension."
+    )
+    ExerciseAnimType.CHIN_LIFT -> listOf(
+        "Sit tall and tilt your head smoothly up toward the ceiling.",
+        "Pucker lips softly upward until you feel a light front-neck stretch.",
+        "Avoid crunching the back of your neck; lower gently."
+    )
+    ExerciseAnimType.MEWING -> listOf(
+        "Rest the entire tongue softly against the roof of your mouth.",
+        "Keep teeth barely apart or lightly touching with lips closed.",
+        "Breathe exclusively through your nose with relaxed shoulders."
+    )
+    ExerciseAnimType.VOWEL_STRETCH -> listOf(
+        "Open mouth smoothly into a tall, relaxed 'O' shape.",
+        "Transition into a wide, controlled 'E' smile feeling your jawline.",
+        "Move slowly — stop if your jaw joint clicks or feels sore."
+    )
+    ExerciseAnimType.JAW_JUT -> listOf(
+        "Glide your lower jaw gently forward just a few millimeters.",
+        "Hold lightly for 2 seconds while keeping neck tall.",
+        "Return smoothly to neutral; never force past comfort."
+    )
+    ExerciseAnimType.TONGUE_PRESS -> listOf(
+        "Press the flat of your tongue firmly up against the hard palate.",
+        "Feel the area under your chin tighten gently without clenching teeth.",
+        "Hold 3 seconds, release completely, and repeat."
+    )
+    ExerciseAnimType.CHIN_TUCK -> listOf(
+        "Look straight ahead and glide your chin horizontally backward.",
+        "Think of making a light 'double chin' without tilting your nose down.",
+        "Hold 3 seconds to strengthen deep neck stabilizers."
+    )
+    ExerciseAnimType.SIDE_NECK_TILT -> listOf(
+        "Drop both shoulders low and bring one ear gently toward the shoulder.",
+        "Never yank with your hand — let light gravity create the stretch.",
+        "Breathe slowly and switch sides for equal holds."
+    )
+    ExerciseAnimType.NECK_ROTATION -> listOf(
+        "Keep chin level and slowly turn your head over one shoulder.",
+        "Pause briefly at a comfortable end range, then glide to the other side.",
+        "Move calmly with zero jerky or fast swinging."
+    )
+    ExerciseAnimType.NECK_FLEXION -> listOf(
+        "Gently lower your chin toward your chest to lengthen the back neck.",
+        "Slowly return tall and look slightly upward without pinching.",
+        "Stop immediately if you feel dizziness or sharp pain."
+    )
+    ExerciseAnimType.ISOMETRIC_NECK -> listOf(
+        "Place your palm gently against the side of your head.",
+        "Push head lightly into your hand (~30% effort) with zero movement.",
+        "Keep breathing steadily and switch sides evenly."
+    )
     ExerciseAnimType.GENERIC -> listOf(
         "Use a controlled lowering phase (2–3 seconds).",
         "Keep core braced and spine neutral throughout the rep.",
@@ -291,11 +391,22 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
 }
 
 private fun phaseLabel(type: ExerciseAnimType, p: Float): String = when (type) {
-    ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT -> if (p < 0.5f) "BRACE & BREATHE" else "HOLD TENSION"
+    ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT, ExerciseAnimType.MEWING ->
+        if (p < 0.5f) "BRACE & BREATHE" else "HOLD POSTURE"
     ExerciseAnimType.HAMSTRING_STRETCH, ExerciseAnimType.HIP_FLEXOR_STRETCH,
     ExerciseAnimType.QUAD_STRETCH, ExerciseAnimType.CHILDS_POSE,
-    ExerciseAnimType.COBRA_STRETCH, ExerciseAnimType.SHOULDER_STRETCH ->
+    ExerciseAnimType.COBRA_STRETCH, ExerciseAnimType.SHOULDER_STRETCH,
+    ExerciseAnimType.SIDE_NECK_TILT ->
         if (p < 0.5f) "INHALE & RELAX" else "DEEPEN HOLD"
+    ExerciseAnimType.CHEEK_PUFF -> if (p < 0.5f) "PUFF LEFT" else "PUFF RIGHT"
+    ExerciseAnimType.VOWEL_STRETCH -> if (p < 0.5f) "SHAPE 'O'" else "SHAPE 'E'"
+    ExerciseAnimType.NECK_ROTATION -> if (p < 0.5f) "TURN RIGHT" else "TURN LEFT"
+    ExerciseAnimType.NECK_FLEXION -> if (p < 0.5f) "CHIN DOWN" else "LOOK UP"
+    ExerciseAnimType.ISOMETRIC_NECK -> if (p < 0.5f) "PRESS RIGHT" else "PRESS LEFT"
+    ExerciseAnimType.CHIN_TUCK -> if (p < 0.5f) "GLIDE BACK" else "RELAX"
+    ExerciseAnimType.CHEEK_LIFT, ExerciseAnimType.BROW_LIFT, ExerciseAnimType.EYE_SQUEEZE,
+    ExerciseAnimType.FISH_FACE, ExerciseAnimType.CHIN_LIFT, ExerciseAnimType.JAW_JUT,
+    ExerciseAnimType.TONGUE_PRESS -> if (p < 0.5f) "ENGAGE & HOLD" else "RELEASE"
     ExerciseAnimType.CAT_COW -> if (p < 0.5f) "CAT (ARCH)" else "COW (DROP)"
     ExerciseAnimType.THORACIC_ROTATION, ExerciseAnimType.WORLDS_GREATEST_STRETCH ->
         if (p < 0.5f) "ROTATE OPEN" else "RETURN"
@@ -332,12 +443,15 @@ fun ExerciseAnimationPreview(
             ExerciseAnimType.BURPEE -> 2800
             ExerciseAnimType.MOUNTAIN_CLIMBER, ExerciseAnimType.HIGH_KNEES -> 900
             ExerciseAnimType.JUMPING_JACK -> 1050
-            ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT, ExerciseAnimType.CHILDS_POSE -> 2400
+            ExerciseAnimType.PLANK, ExerciseAnimType.WALL_SIT, ExerciseAnimType.CHILDS_POSE,
+            ExerciseAnimType.MEWING -> 2500
+            ExerciseAnimType.CHEEK_PUFF, ExerciseAnimType.VOWEL_STRETCH, ExerciseAnimType.NECK_ROTATION,
+            ExerciseAnimType.SIDE_NECK_TILT, ExerciseAnimType.NECK_FLEXION, ExerciseAnimType.ISOMETRIC_NECK,
             ExerciseAnimType.HAMSTRING_STRETCH, ExerciseAnimType.HIP_FLEXOR_STRETCH,
             ExerciseAnimType.QUAD_STRETCH, ExerciseAnimType.COBRA_STRETCH,
             ExerciseAnimType.SHOULDER_STRETCH, ExerciseAnimType.CAT_COW,
             ExerciseAnimType.THORACIC_ROTATION, ExerciseAnimType.WORLDS_GREATEST_STRETCH -> 2600
-            else -> 1900
+            else -> 1950
         }
         if (slowMo) base * 2 else base
     }
@@ -360,15 +474,14 @@ fun ExerciseAnimationPreview(
         }
     }
     val p = if (isPlaying) rawCycle else frozenPhase.floatValue
-    // Smooth cosine ease 0 -> 1 -> 0 for rep-based exercises
     val rep = ((1f - cos(p * 2f * PI.toFloat())) * 0.5f).coerceIn(0f, 1f)
 
     Canvas(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .background(Color(0xFF0A0A0A))
+            .background(CartoonWallBottom)
     ) {
-        drawTacticalBackdrop()
+        drawCartoonStage(closeUp = animType.isCloseUpFace())
         when (animType) {
             ExerciseAnimType.PUSH_UP -> drawPushUp(rep)
             ExerciseAnimType.SQUAT -> drawSquat(rep, withBar = false)
@@ -409,6 +522,21 @@ fun ExerciseAnimationPreview(
             ExerciseAnimType.HIP_90_90 -> drawHip9090(rep)
             ExerciseAnimType.ANKLE_ROCK -> drawAnkleRock(rep)
             ExerciseAnimType.WORLDS_GREATEST_STRETCH -> drawWorldsGreatestStretch(rep)
+            ExerciseAnimType.CHEEK_LIFT -> drawCheekLift(rep)
+            ExerciseAnimType.CHEEK_PUFF -> drawCheekPuff(p)
+            ExerciseAnimType.BROW_LIFT -> drawBrowLift(rep)
+            ExerciseAnimType.EYE_SQUEEZE -> drawEyeSqueeze(rep)
+            ExerciseAnimType.FISH_FACE -> drawFishFace(rep)
+            ExerciseAnimType.CHIN_LIFT -> drawChinLift(rep)
+            ExerciseAnimType.MEWING -> drawMewing(p)
+            ExerciseAnimType.VOWEL_STRETCH -> drawVowelStretch(p)
+            ExerciseAnimType.JAW_JUT -> drawJawJut(rep)
+            ExerciseAnimType.TONGUE_PRESS -> drawTonguePress(rep)
+            ExerciseAnimType.CHIN_TUCK -> drawChinTuck(rep)
+            ExerciseAnimType.SIDE_NECK_TILT -> drawSideNeckTilt(p)
+            ExerciseAnimType.NECK_ROTATION -> drawNeckRotation(p)
+            ExerciseAnimType.NECK_FLEXION -> drawNeckFlexion(p)
+            ExerciseAnimType.ISOMETRIC_NECK -> drawIsometricNeck(p)
             ExerciseAnimType.GENERIC -> drawGenericPulse(p)
         }
     }
@@ -446,7 +574,7 @@ fun ExerciseFormDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(220.dp)
                 ) {
                     ExerciseAnimationPreview(
                         exerciseName = exercise.name,
@@ -457,7 +585,6 @@ fun ExerciseFormDialog(
                             .fillMaxSize()
                             .testTag("exercise_demo_canvas")
                     )
-                    // Subtle border frame
                     Surface(
                         color = Color.Transparent,
                         shape = MaterialTheme.shapes.small,
@@ -466,7 +593,6 @@ fun ExerciseFormDialog(
                     ) {}
                 }
 
-                // Playback controls
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -488,7 +614,6 @@ fun ExerciseFormDialog(
                     )
                 }
 
-                // Form cues
                 Text("FORM CUES", style = MaterialTheme.typography.labelSmall, color = ForgeRedBright)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     cues.forEachIndexed { idx, cue ->
@@ -520,8 +645,8 @@ fun ExerciseFormDialog(
 @Composable
 fun ExerciseThumbnailCard(
     exerciseName: String,
-    width: Dp = 88.dp,
-    height: Dp = 68.dp,
+    width: Dp = 90.dp,
+    height: Dp = 70.dp,
     onClick: () -> Unit
 ) {
     Surface(
@@ -530,7 +655,7 @@ fun ExerciseThumbnailCard(
             .clickable(onClick = onClick)
             .testTag("exercise_thumb_${exerciseName.lowercase().replace(" ", "_")}"),
         shape = RoundedCornerShape(8.dp),
-        color = Color(0xFF0A0A0A),
+        color = CartoonWallBottom,
         border = BorderStroke(1.dp, ForgeDarkRed)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -556,190 +681,158 @@ fun ExerciseThumbnailCard(
 }
 
 // ============================================================================
-// BIOMECHANICAL DRAW HELPERS (Pure black + crisp white + Forge red highlight)
+// CARTOON STRENGTH & CALISTHENICS ATHLETE DEMOS
 // ============================================================================
 
-private fun DrawScope.drawTacticalBackdrop() {
-    val grid = Color(0xFF171717)
-    for (i in 1..4) {
-        val y = size.height * i / 5f
-        drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-    }
-    for (i in 1..5) {
-        val x = size.width * i / 6f
-        drawLine(grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-    }
-}
-
-private fun DrawScope.floorY(): Float = size.height * 0.84f
-
-private fun DrawScope.strokeW(): Float = (size.minDimension * 0.055f).coerceIn(4f, 12f)
-
-private fun DrawScope.drawFloor() {
-    val y = floorY()
-    drawLine(Color(0xFF3A3A3A), Offset(size.width * 0.08f, y), Offset(size.width * 0.92f, y), strokeWidth = 3f, cap = StrokeCap.Round)
-}
-
-private fun DrawScope.limb(a: Offset, b: Offset, color: Color = ForgeWhite, mult: Float = 1f) {
-    drawLine(color, a, b, strokeWidth = strokeW() * mult, cap = StrokeCap.Round)
-}
-
-private fun DrawScope.joint(p: Offset, color: Color = ForgeRed, mult: Float = 0.65f) {
-    drawCircle(color, radius = strokeW() * mult, center = p)
-}
-
-private fun DrawScope.head(p: Offset, r: Float = strokeW() * 1.45f) {
-    drawCircle(ForgeBlack, radius = r, center = p)
-    drawCircle(ForgeWhite, radius = r, center = p, style = Stroke(width = strokeW() * 0.45f))
-}
-
-private fun DrawScope.drawBarbell(center: Offset, plateRadius: Float = strokeW() * 2.1f) {
-    val halfW = size.width * 0.08f
-    drawLine(ForgeGrey, Offset(center.x - halfW, center.y), Offset(center.x + halfW, center.y), strokeWidth = strokeW() * 0.6f, cap = StrokeCap.Round)
-    drawCircle(ForgeRed, radius = plateRadius, center = center)
-    drawCircle(ForgeWhite, radius = plateRadius * 0.35f, center = center)
-}
-
 private fun DrawScope.drawPushUp(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val foot = Offset(w * 0.16f, fy - strokeW() * 0.4f)
-    val hand = Offset(w * 0.72f, fy - strokeW() * 0.4f)
-    val shoulderY = fy - h * (0.42f - rep * 0.24f)
-    val shoulder = Offset(w * 0.70f, shoulderY)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.46f, w * 0.64f)
+
+    val foot = Offset(w * 0.16f, fy - u * 0.55f)
+    val hand = Offset(w * 0.71f, fy - u * 0.5f)
+    val shoulderY = fy - h * (0.41f - rep * 0.22f)
+    val shoulder = Offset(w * 0.69f, shoulderY)
     val hipY = foot.y + (shoulder.y - foot.y) * 0.50f
     val hip = Offset(w * 0.43f, hipY)
-    val elbow = Offset(w * 0.61f - rep * w * 0.04f, (shoulder.y + hand.y) * 0.5f - rep * h * 0.04f)
-    val hd = Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.05f)
+    val elbow = Offset(w * 0.60f - rep * w * 0.04f, (shoulder.y + hand.y) * 0.5f - rep * h * 0.04f)
+    val hd = Offset(shoulder.x + w * 0.11f, shoulder.y - h * 0.06f)
 
-    // Legs & core
-    limb(foot, hip)
-    limb(hip, shoulder, ForgeRed, 1.15f)
-    // Arm flexing (highlighted)
-    limb(shoulder, elbow, ForgeRed)
-    limb(elbow, hand, ForgeWhite)
-    joint(shoulder, ForgeRed)
-    joint(elbow, ForgeWhite, 0.45f)
-    head(hd)
+    drawCartoonSneaker(foot, facingRight = false, scale = 0.85f)
+    drawCartoonCapsule(foot, hip, u * 1.18f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.15f, glow = rep > 0.35f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.35f)
+    drawCartoonCapsule(elbow, hand, u * 0.88f, CartoonSkin)
+    drawCartoonHand(hand, u * 0.56f)
+    drawCartoonHead(hd, u * 1.50f, facingRight = true, effort = rep)
+    drawCartoonMotionArrow(Offset(w * 0.84f, fy - h * 0.44f), Offset(w * 0.84f, fy - h * 0.18f), curve = 0f)
 }
 
 private fun DrawScope.drawSquat(rep: Float, withBar: Boolean) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val ankle = Offset(w * 0.48f, fy - strokeW() * 0.3f)
-    val knee = Offset(w * (0.50f + rep * 0.11f), fy - h * (0.24f - rep * 0.02f))
-    val hip = Offset(w * (0.46f - rep * 0.14f), fy - h * (0.46f - rep * 0.22f))
-    val shoulder = Offset(w * (0.48f + rep * 0.04f), fy - h * (0.70f - rep * 0.20f))
-    val hd = Offset(shoulder.x + w * 0.02f, shoulder.y - h * 0.10f)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.49f, w * 0.34f)
 
-    // Thighs highlighted red
-    limb(ankle, knee, ForgeWhite)
-    limb(knee, hip, ForgeRed, 1.15f)
-    limb(hip, shoulder, ForgeWhite, 1.1f)
-    joint(hip, ForgeRed)
-    joint(knee, ForgeRed, 0.5f)
+    val ankle = Offset(w * 0.48f, fy - u * 0.5f)
+    val knee = Offset(w * (0.50f + rep * 0.11f), fy - h * (0.24f - rep * 0.02f))
+    val hip = Offset(w * (0.46f - rep * 0.14f), fy - h * (0.46f - rep * 0.21f))
+    val shoulder = Offset(w * (0.48f + rep * 0.04f), fy - h * (0.68f - rep * 0.19f))
+    val hd = Offset(shoulder.x + w * 0.02f, shoulder.y - h * 0.12f)
+
+    drawCartoonCapsule(ankle, knee, u * 1.08f, CartoonSkin)
+    drawCartoonSneaker(ankle, facingRight = true, scale = 0.9f)
+    drawCartoonCapsule(knee, hip, u * 1.32f, CartoonShorts, glow = rep > 0.3f)
+    drawCartoonTorso(hip, shoulder, u * 2.2f)
     if (withBar) {
-        val barPos = Offset(shoulder.x - w * 0.03f, shoulder.y - h * 0.01f)
-        limb(shoulder, Offset(barPos.x + w * 0.06f, barPos.y + h * 0.09f), ForgeWhite, 0.8f)
-        drawBarbell(barPos, plateRadius = strokeW() * 1.9f)
+        val barPos = Offset(shoulder.x - w * 0.03f, shoulder.y - h * 0.02f)
+        drawCartoonCapsule(shoulder, Offset(barPos.x + w * 0.06f, barPos.y + h * 0.09f), u * 0.88f, CartoonSkin)
+        drawCartoonBarbell(barPos, plateRadius = u * 1.9f)
     } else {
-        limb(shoulder, Offset(shoulder.x + w * (0.12f + rep * 0.10f), shoulder.y + h * (0.10f - rep * 0.08f)), ForgeWhite, 0.8f)
+        val hand = Offset(shoulder.x + w * (0.12f + rep * 0.10f), shoulder.y + h * (0.10f - rep * 0.07f))
+        drawCartoonCapsule(shoulder, hand, u * 0.92f, CartoonSkin)
+        drawCartoonHand(hand, u * 0.54f)
     }
-    head(hd)
+    drawCartoonHead(hd, u * 1.56f, facingRight = true, effort = rep)
+    drawCartoonMotionArrow(Offset(w * 0.22f, fy - h * 0.56f), Offset(w * 0.22f, fy - h * 0.30f), curve = 0f)
 }
 
 private fun DrawScope.drawPullUp(rep: Float) {
     val w = size.width
     val h = size.height
+    val u = cUnit()
     val barY = h * 0.16f
-    // Overhead bar
-    drawLine(Color(0xFF555555), Offset(w * 0.16f, barY), Offset(w * 0.84f, barY), strokeWidth = strokeW() * 0.7f, cap = StrokeCap.Round)
-    val lift = rep * h * 0.22f
-    val shoulderY = h * 0.42f - lift
-    val shoulderL = Offset(w * 0.42f, shoulderY)
-    val shoulderR = Offset(w * 0.58f, shoulderY)
-    val gripL = Offset(w * 0.34f, barY)
-    val gripR = Offset(w * 0.66f, barY)
-    val elbowL = Offset(w * (0.36f - rep * 0.08f), (gripL.y + shoulderL.y) * 0.52f + rep * h * 0.07f)
-    val elbowR = Offset(w * (0.64f + rep * 0.08f), (gripR.y + shoulderR.y) * 0.52f + rep * h * 0.07f)
-    val hip = Offset(w * 0.50f, shoulderY + h * 0.25f)
-    val knee = Offset(w * 0.50f, hip.y + h * 0.16f)
-    val foot = Offset(w * 0.52f, (knee.y + h * 0.14f).coerceAtMost(h * 0.94f))
+    drawCartoonShadow(w * 0.50f, w * 0.26f, 0.26f)
+    drawCartoonCapsule(Offset(w * 0.14f, barY), Offset(w * 0.86f, barY), u * 0.82f, CartoonProp, highlight = CartoonPropLight.copy(alpha = 0.45f))
 
-    // Back/lats glow + arms
-    limb(shoulderL, gripL, if (rep > 0.3f) ForgeRed else ForgeWhite)
-    limb(shoulderL, elbowL, ForgeRed)
-    limb(elbowL, gripL, ForgeWhite)
-    limb(shoulderR, elbowR, ForgeRed)
-    limb(elbowR, gripR, ForgeWhite)
-    limb(shoulderL, shoulderR, ForgeRed, 1.15f)
-    limb(Offset(w * 0.5f, shoulderY), hip, ForgeWhite, 1.15f)
-    limb(hip, knee, ForgeWhite)
-    limb(knee, foot, ForgeWhite)
-    head(Offset(w * 0.5f, shoulderY - h * 0.10f))
+    val lift = rep * h * 0.22f
+    val shoulderY = h * 0.43f - lift
+    val shoulderL = Offset(w * 0.41f, shoulderY)
+    val shoulderR = Offset(w * 0.59f, shoulderY)
+    val gripL = Offset(w * 0.33f, barY)
+    val gripR = Offset(w * 0.67f, barY)
+    val elbowL = Offset(w * (0.35f - rep * 0.08f), (gripL.y + shoulderL.y) * 0.52f + rep * h * 0.07f)
+    val elbowR = Offset(w * (0.65f + rep * 0.08f), (gripR.y + shoulderR.y) * 0.52f + rep * h * 0.07f)
+    val hip = Offset(w * 0.50f, shoulderY + h * 0.24f)
+    val knee = Offset(w * 0.50f, hip.y + h * 0.15f)
+    val foot = Offset(w * 0.52f, (knee.y + h * 0.13f).coerceAtMost(h * 0.90f))
+
+    drawCartoonCapsule(shoulderL, elbowL, u * 0.98f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonCapsule(elbowL, gripL, u * 0.90f, CartoonSkin)
+    drawCartoonCapsule(shoulderR, elbowR, u * 0.98f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonCapsule(elbowR, gripR, u * 0.90f, CartoonSkin)
+    drawCartoonHand(gripL, u * 0.56f)
+    drawCartoonHand(gripR, u * 0.56f)
+    drawCartoonCapsule(Offset(w * 0.46f, hip.y), Offset(w * 0.46f, knee.y), u * 1.15f, CartoonShorts)
+    drawCartoonCapsule(Offset(w * 0.54f, hip.y), Offset(w * 0.54f, knee.y), u * 1.15f, CartoonShorts)
+    drawCartoonCapsule(Offset(w * 0.46f, knee.y), Offset(w * 0.46f, foot.y), u * 0.95f, CartoonSkin)
+    drawCartoonCapsule(Offset(w * 0.54f, knee.y), Offset(w * 0.54f, foot.y), u * 0.95f, CartoonSkin)
+    drawCartoonSneaker(Offset(w * 0.46f, foot.y), facingRight = false, scale = 0.72f)
+    drawCartoonSneaker(Offset(w * 0.54f, foot.y), facingRight = true, scale = 0.72f)
+    drawCartoonTorso(hip, Offset(w * 0.50f, shoulderY), u * 2.4f, glow = rep > 0.3f, frontView = true)
+    drawCartoonHead(Offset(w * 0.50f, shoulderY - h * 0.12f), u * 1.56f, frontView = true, effort = rep)
 }
 
 private fun DrawScope.drawPlank(p: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val pulse = (0.5f + 0.5f * sin(p * 2f * PI.toFloat()))
-    val foot = Offset(w * 0.14f, fy - strokeW() * 0.3f)
-    val hip = Offset(w * 0.44f, fy - h * (0.28f + pulse * 0.015f))
-    val shoulder = Offset(w * 0.72f, fy - h * 0.30f)
-    val elbow = Offset(w * 0.72f, fy - strokeW() * 0.4f)
-    val hand = Offset(w * 0.82f, fy - strokeW() * 0.4f)
+    val fy = cFloorY()
+    val u = cUnit()
+    val pulse = 0.5f + 0.5f * sin(p * 2f * PI.toFloat())
+    drawCartoonShadow(w * 0.46f, w * 0.68f)
 
-    // Core tension glow line
-    drawLine(
-        ForgeRed.copy(alpha = 0.22f + pulse * 0.25f),
-        hip,
-        shoulder,
-        strokeWidth = strokeW() * 2.5f,
-        cap = StrokeCap.Round
-    )
-    limb(foot, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeRed, 1.2f)
-    limb(shoulder, elbow, ForgeWhite)
-    limb(elbow, hand, ForgeWhite)
-    joint(hip, ForgeRed)
-    joint(shoulder, ForgeRed)
-    head(Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.04f))
+    val foot = Offset(w * 0.14f, fy - u * 0.5f)
+    val hip = Offset(w * 0.44f, fy - h * (0.28f + pulse * 0.014f))
+    val shoulder = Offset(w * 0.71f, fy - h * 0.30f)
+    val elbow = Offset(w * 0.71f, fy - u * 0.52f)
+    val hand = Offset(w * 0.82f, fy - u * 0.52f)
+
+    drawCartoonSneaker(foot, facingRight = false, scale = 0.85f)
+    drawCartoonCapsule(foot, hip, u * 1.18f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.15f, glow = pulse > 0.2f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin)
+    drawCartoonCapsule(elbow, hand, u * 0.88f, CartoonSkin)
+    drawCartoonHand(hand, u * 0.52f)
+    drawCartoonHead(Offset(shoulder.x + w * 0.11f, shoulder.y - h * 0.05f), u * 1.48f, facingRight = true, effort = 0.65f)
 }
 
 private fun DrawScope.drawLunge(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.47f, w * 0.52f)
+
     val drop = rep * h * 0.17f
     val hip = Offset(w * 0.48f, fy - h * 0.46f + drop)
     val shoulder = Offset(w * 0.49f, hip.y - h * 0.24f)
     val fKnee = Offset(w * (0.58f + rep * 0.09f), fy - h * 0.23f + drop * 0.2f)
-    val fFoot = Offset(w * 0.70f, fy - strokeW() * 0.3f)
-    val bKnee = Offset(w * (0.40f - rep * 0.07f), fy - h * 0.22f + drop * 0.9f)
-    val bFoot = Offset(w * 0.22f, fy - strokeW() * 0.3f)
+    val fFoot = Offset(w * 0.70f, fy - u * 0.5f)
+    val bKnee = Offset(w * (0.40f - rep * 0.07f), fy - h * 0.22f + drop * 0.88f)
+    val bFoot = Offset(w * 0.22f, fy - u * 0.5f)
 
-    limb(hip, bKnee, ForgeWhite)
-    limb(bKnee, bFoot, ForgeWhite)
-    limb(hip, fKnee, ForgeRed, 1.15f)
-    limb(fKnee, fFoot, ForgeWhite)
-    limb(hip, shoulder, ForgeWhite, 1.1f)
-    joint(fKnee, ForgeRed, 0.55f)
-    joint(hip, ForgeRed, 0.55f)
-    head(Offset(shoulder.x, shoulder.y - h * 0.10f))
+    // Back leg
+    drawCartoonCapsule(hip, bKnee, u * 1.15f, CartoonShortsBack)
+    drawCartoonCapsule(bKnee, bFoot, u * 0.98f, CartoonSkinShade)
+    drawCartoonSneaker(bFoot, facingRight = true, scale = 0.82f, fill = CartoonShoeShade)
+    // Torso
+    drawCartoonTorso(hip, shoulder, u * 2.15f)
+    // Front leg
+    drawCartoonCapsule(hip, fKnee, u * 1.30f, CartoonShorts, glow = rep > 0.3f)
+    drawCartoonCapsule(fKnee, fFoot, u * 1.06f, CartoonSkin)
+    drawCartoonSneaker(fFoot, facingRight = true, scale = 0.88f)
+    drawCartoonHead(Offset(shoulder.x, shoulder.y - h * 0.12f), u * 1.54f, facingRight = true, effort = rep)
+    drawCartoonMotionArrow(Offset(w * 0.48f, fy - h * 0.70f), Offset(w * 0.48f, fy - h * 0.48f), curve = 0f)
 }
 
 private fun DrawScope.drawBurpee(p: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
+    val fy = cFloorY()
+    val u = cUnit()
     when {
         p < 0.25f -> drawSquat(p / 0.25f, withBar = false)
         p < 0.72f -> {
@@ -749,17 +842,21 @@ private fun DrawScope.drawBurpee(p: Float) {
         }
         else -> {
             val sub = (p - 0.72f) / 0.28f
-            val jump = sin(sub * PI.toFloat()).coerceIn(0f, 1f) * h * 0.20f
-            val foot = Offset(w * 0.50f, fy - strokeW() * 0.4f - jump)
-            val knee = Offset(w * 0.52f, foot.y - h * 0.20f)
-            val hip = Offset(w * 0.48f, knee.y - h * 0.20f)
+            val jump = sin(sub * PI.toFloat()).coerceIn(0f, 1f) * h * 0.18f
+            drawCartoonShadow(w * 0.50f, w * 0.28f, 0.38f - jump / h)
+            val foot = Offset(w * 0.50f, fy - u * 0.5f - jump)
+            val knee = Offset(w * 0.51f, foot.y - h * 0.19f)
+            val hip = Offset(w * 0.49f, knee.y - h * 0.19f)
             val shoulder = Offset(w * 0.50f, hip.y - h * 0.22f)
-            limb(foot, knee, ForgeWhite)
-            limb(knee, hip, ForgeRed)
-            limb(hip, shoulder, ForgeRed)
-            limb(shoulder, Offset(shoulder.x - w * 0.08f, shoulder.y - h * 0.18f), ForgeWhite, 0.85f)
-            limb(shoulder, Offset(shoulder.x + w * 0.08f, shoulder.y - h * 0.18f), ForgeWhite, 0.85f)
-            head(Offset(shoulder.x, shoulder.y - h * 0.09f))
+            drawCartoonCapsule(foot, knee, u * 1.05f, CartoonSkin)
+            drawCartoonSneaker(foot, facingRight = true, scale = 0.85f)
+            drawCartoonCapsule(knee, hip, u * 1.25f, CartoonShorts, glow = true)
+            drawCartoonTorso(hip, shoulder, u * 2.2f, frontView = true, glow = true)
+            drawCartoonCapsule(shoulder, Offset(shoulder.x - w * 0.10f, shoulder.y - h * 0.17f), u * 0.92f, CartoonSkin)
+            drawCartoonCapsule(shoulder, Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.17f), u * 0.92f, CartoonSkin)
+            drawCartoonHand(Offset(shoulder.x - w * 0.10f, shoulder.y - h * 0.17f), u * 0.52f)
+            drawCartoonHand(Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.17f), u * 0.52f)
+            drawCartoonHead(Offset(shoulder.x, shoulder.y - h * 0.11f), u * 1.50f, frontView = true, effort = 1f)
         }
     }
 }
@@ -767,246 +864,278 @@ private fun DrawScope.drawBurpee(p: Float) {
 private fun DrawScope.drawDip(rep: Float) {
     val w = size.width
     val h = size.height
+    val u = cUnit()
     val barY = h * 0.50f
-    // Parallel dip bars
-    drawLine(Color(0xFF4A4A4A), Offset(w * 0.22f, barY), Offset(w * 0.78f, barY), strokeWidth = strokeW() * 0.65f, cap = StrokeCap.Round)
-    drawLine(Color(0xFF333333), Offset(w * 0.28f, barY), Offset(w * 0.28f, h * 0.90f), strokeWidth = strokeW() * 0.5f)
-    drawLine(Color(0xFF333333), Offset(w * 0.72f, barY), Offset(w * 0.72f, h * 0.90f), strokeWidth = strokeW() * 0.5f)
+    drawCartoonShadow(w * 0.50f, w * 0.42f, 0.35f)
+    drawCartoonCapsule(Offset(w * 0.26f, barY), Offset(w * 0.26f, cFloorY()), u * 0.72f, CartoonProp, highlight = null)
+    drawCartoonCapsule(Offset(w * 0.74f, barY), Offset(w * 0.74f, cFloorY()), u * 0.72f, CartoonProp, highlight = null)
+    drawCartoonCapsule(Offset(w * 0.22f, barY), Offset(w * 0.78f, barY), u * 0.82f, CartoonPropLight)
 
-    val hand = Offset(w * 0.50f, barY - strokeW() * 0.2f)
+    val hand = Offset(w * 0.50f, barY - u * 0.2f)
     val drop = rep * h * 0.16f
     val shoulder = Offset(w * 0.54f, h * 0.28f + drop)
     val elbow = Offset(w * (0.43f - rep * 0.05f), (hand.y + shoulder.y) * 0.5f - rep * h * 0.04f)
-    val hip = Offset(w * 0.48f, shoulder.y + h * 0.26f)
+    val hip = Offset(w * 0.48f, shoulder.y + h * 0.25f)
     val knee = Offset(w * 0.44f, hip.y + h * 0.15f)
-    val foot = Offset(w * 0.36f, knee.y + h * 0.12f)
+    val foot = Offset(w * 0.36f, knee.y + h * 0.11f)
 
-    limb(hand, elbow, ForgeWhite)
-    limb(elbow, shoulder, ForgeRed, 1.15f)
-    limb(shoulder, hip, ForgeRed, 1.15f)
-    limb(hip, knee, ForgeWhite)
-    limb(knee, foot, ForgeWhite)
-    joint(shoulder, ForgeRed)
-    head(Offset(shoulder.x + w * 0.03f, shoulder.y - h * 0.09f))
+    drawCartoonCapsule(knee, foot, u * 1.0f, CartoonSkin)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.8f)
+    drawCartoonCapsule(hip, knee, u * 1.22f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.15f, glow = rep > 0.3f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonCapsule(elbow, hand, u * 0.88f, CartoonSkin)
+    drawCartoonHand(hand, u * 0.56f)
+    drawCartoonHead(Offset(shoulder.x + w * 0.03f, shoulder.y - h * 0.12f), u * 1.52f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawMountainClimber(p: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
+    val fy = cFloorY()
+    val u = cUnit()
     val drive = sin(p * 2f * PI.toFloat())
-    val hand = Offset(w * 0.72f, fy - strokeW() * 0.4f)
+    drawCartoonShadow(w * 0.46f, w * 0.62f)
+
+    val hand = Offset(w * 0.72f, fy - u * 0.5f)
     val shoulder = Offset(w * 0.70f, fy - h * 0.39f)
     val hip = Offset(w * 0.42f, fy - h * 0.34f)
-    val foot1 = Offset(w * (0.16f + (0.5f + 0.5f * drive) * 0.34f), fy - strokeW() * 0.4f - (0.5f + 0.5f * drive) * h * 0.06f)
-    val knee1 = Offset((hip.x + foot1.x) * 0.55f, hip.y + (0.5f + 0.5f * drive) * h * 0.10f)
-    val foot2 = Offset(w * (0.16f + (0.5f - 0.5f * drive) * 0.34f), fy - strokeW() * 0.4f)
-    val knee2 = Offset((hip.x + foot2.x) * 0.55f, hip.y + (0.5f - 0.5f * drive) * h * 0.10f)
+    val foot1 = Offset(w * (0.16f + (0.5f + 0.5f * drive) * 0.34f), fy - u * 0.5f - (0.5f + 0.5f * drive) * h * 0.05f)
+    val knee1 = Offset((hip.x + foot1.x) * 0.55f, hip.y + (0.5f + 0.5f * drive) * h * 0.09f)
+    val foot2 = Offset(w * (0.16f + (0.5f - 0.5f * drive) * 0.34f), fy - u * 0.5f)
+    val knee2 = Offset((hip.x + foot2.x) * 0.55f, hip.y + (0.5f - 0.5f * drive) * h * 0.09f)
 
-    limb(hip, knee2, ForgeGrey)
-    limb(knee2, foot2, ForgeGrey)
-    limb(hip, knee1, ForgeRed, 1.15f)
-    limb(knee1, foot1, ForgeWhite)
-    limb(hip, shoulder, ForgeRed, 1.15f)
-    limb(shoulder, hand, ForgeWhite)
-    head(Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.05f))
+    drawCartoonCapsule(hip, knee2, u * 1.15f, CartoonShortsBack)
+    drawCartoonCapsule(knee2, foot2, u * 0.96f, CartoonSkinShade)
+    drawCartoonTorso(hip, shoulder, u * 2.10f, glow = true)
+    drawCartoonCapsule(hip, knee1, u * 1.25f, CartoonShorts, glow = drive > 0.1f)
+    drawCartoonCapsule(knee1, foot1, u * 1.02f, CartoonSkin)
+    drawCartoonSneaker(foot1, facingRight = true, scale = 0.8f)
+    drawCartoonCapsule(shoulder, hand, u * 0.94f, CartoonSkin)
+    drawCartoonHand(hand, u * 0.52f)
+    drawCartoonHead(Offset(shoulder.x + w * 0.10f, shoulder.y - h * 0.06f), u * 1.48f, facingRight = true, effort = 0.8f)
 }
 
 private fun DrawScope.drawBenchPress(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
+    val fy = cFloorY()
+    val u = cUnit()
     val benchY = fy - h * 0.24f
-    // Bench
-    drawLine(Color(0xFF4A4A4A), Offset(w * 0.20f, benchY), Offset(w * 0.74f, benchY), strokeWidth = strokeW() * 1.1f, cap = StrokeCap.Round)
-    drawLine(Color(0xFF333333), Offset(w * 0.28f, benchY), Offset(w * 0.28f, fy), strokeWidth = strokeW() * 0.6f)
-    drawLine(Color(0xFF333333), Offset(w * 0.66f, benchY), Offset(w * 0.66f, fy), strokeWidth = strokeW() * 0.6f)
+    drawCartoonBench(w * 0.20f, w * 0.74f, benchY)
 
-    val shoulder = Offset(w * 0.60f, benchY - strokeW() * 0.7f)
-    val hip = Offset(w * 0.36f, benchY - strokeW() * 0.6f)
-    val knee = Offset(w * 0.20f, benchY - strokeW() * 0.3f)
-    val foot = Offset(w * 0.16f, fy - strokeW() * 0.3f)
-    val barY = shoulder.y - h * (0.36f - rep * 0.26f)
+    val shoulder = Offset(w * 0.60f, benchY - u * 1.1f)
+    val hip = Offset(w * 0.36f, benchY - u * 0.9f)
+    val knee = Offset(w * 0.20f, benchY - u * 0.4f)
+    val foot = Offset(w * 0.16f, fy - u * 0.5f)
+    val barY = shoulder.y - h * (0.36f - rep * 0.25f)
     val bar = Offset(w * 0.58f, barY)
     val elbow = Offset(w * (0.60f - rep * 0.06f), (shoulder.y + bar.y) * 0.52f)
 
-    limb(foot, knee, ForgeWhite)
-    limb(knee, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeRed, 1.15f)
-    limb(shoulder, elbow, ForgeRed)
-    limb(elbow, bar, ForgeWhite)
-    drawBarbell(bar, plateRadius = strokeW() * 1.9f)
-    head(Offset(shoulder.x + w * 0.11f, benchY - strokeW() * 1.0f))
+    drawCartoonCapsule(knee, foot, u * 1.0f, CartoonSkin)
+    drawCartoonSneaker(foot, facingRight = false, scale = 0.85f)
+    drawCartoonCapsule(hip, knee, u * 1.22f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.15f, glow = rep > 0.3f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonCapsule(elbow, bar, u * 0.88f, CartoonSkin)
+    drawCartoonHand(bar, u * 0.52f)
+    drawCartoonBarbell(bar, plateRadius = u * 1.9f)
+    drawCartoonHead(Offset(shoulder.x + w * 0.11f, benchY - u * 1.3f), u * 1.48f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawDeadlift(rep: Float, isRdl: Boolean) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    // rep=0 bottom, rep=1 top
-    val pull = rep
-    val ankle = Offset(w * 0.50f, fy - strokeW() * 0.3f)
-    val kneeBend = if (isRdl) 0.04f else 0.11f * (1f - pull)
-    val knee = Offset(w * (0.50f + kneeBend), fy - h * 0.24f)
-    val hip = Offset(w * (0.34f + pull * 0.15f), fy - h * (0.38f + pull * 0.09f))
-    val shoulder = Offset(w * (0.58f - pull * 0.09f), fy - h * (0.48f + pull * 0.23f))
-    val bar = Offset(w * 0.56f, fy - strokeW() * 2.1f - pull * h * 0.28f)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.50f, w * 0.40f)
 
-    limb(ankle, knee, ForgeWhite)
-    limb(knee, hip, if (isRdl) ForgeRed else ForgeWhite, 1.1f)
-    limb(hip, shoulder, ForgeRed, 1.2f)
-    limb(shoulder, bar, ForgeWhite, 0.85f)
-    joint(hip, ForgeRed)
-    drawBarbell(bar, plateRadius = strokeW() * 2.0f)
-    head(Offset(shoulder.x + (1f - pull) * w * 0.06f, shoulder.y - h * 0.09f))
+    val ankle = Offset(w * 0.50f, fy - u * 0.5f)
+    val kneeBend = if (isRdl) 0.04f else 0.11f * (1f - rep)
+    val knee = Offset(w * (0.50f + kneeBend), fy - h * 0.24f)
+    val hip = Offset(w * (0.34f + rep * 0.15f), fy - h * (0.38f + rep * 0.09f))
+    val shoulder = Offset(w * (0.58f - rep * 0.09f), fy - h * (0.48f + rep * 0.22f))
+    val bar = Offset(w * 0.56f, fy - u * 2.0f - rep * h * 0.27f)
+
+    drawCartoonCapsule(ankle, knee, u * 1.06f, CartoonSkin)
+    drawCartoonSneaker(ankle, facingRight = true, scale = 0.88f)
+    drawCartoonCapsule(knee, hip, u * 1.30f, CartoonShorts, glow = isRdl && rep < 0.6f)
+    drawCartoonTorso(hip, shoulder, u * 2.2f, glow = rep > 0.25f)
+    drawCartoonCapsule(shoulder, bar, u * 0.90f, CartoonSkin)
+    drawCartoonBarbell(bar, plateRadius = u * 1.95f)
+    drawCartoonHead(Offset(shoulder.x + (1f - rep) * w * 0.06f, shoulder.y - h * 0.11f), u * 1.52f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawOverheadPress(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val foot = Offset(w * 0.50f, fy - strokeW() * 0.3f)
-    val hip = Offset(w * 0.50f, fy - h * 0.42f)
-    val shoulder = Offset(w * 0.50f, fy - h * 0.64f)
-    val bar = Offset(w * 0.52f, fy - h * (0.66f + rep * 0.20f))
-    val elbow = Offset(w * 0.56f, (shoulder.y + bar.y) * 0.52f)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.50f, w * 0.28f)
 
-    limb(foot, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeWhite, 1.15f)
-    limb(shoulder, elbow, ForgeRed)
-    limb(elbow, bar, ForgeRed)
-    joint(shoulder, ForgeRed)
-    head(Offset(shoulder.x - w * 0.01f, shoulder.y - h * 0.09f))
-    drawBarbell(bar, plateRadius = strokeW() * 1.6f)
+    val foot = Offset(w * 0.50f, fy - u * 0.5f)
+    val hip = Offset(w * 0.50f, fy - h * 0.42f)
+    val shoulder = Offset(w * 0.50f, fy - h * 0.63f)
+    val bar = Offset(w * 0.52f, fy - h * (0.65f + rep * 0.20f))
+    val elbow = Offset(w * 0.57f, (shoulder.y + bar.y) * 0.52f)
+
+    drawCartoonCapsule(foot, hip, u * 1.22f, CartoonShorts)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.88f)
+    drawCartoonTorso(hip, shoulder, u * 2.2f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonCapsule(elbow, bar, u * 0.90f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonHead(Offset(shoulder.x - w * 0.01f, shoulder.y - h * 0.11f), u * 1.54f, facingRight = true, effort = rep)
+    drawCartoonBarbell(bar, plateRadius = u * 1.6f)
 }
 
 private fun DrawScope.drawInclinePress(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
+    val fy = cFloorY()
+    val u = cUnit()
     val seat = Offset(w * 0.36f, fy - h * 0.22f)
     val top = Offset(w * 0.62f, fy - h * 0.56f)
-    drawLine(Color(0xFF4A4A4A), seat, top, strokeWidth = strokeW() * 1.0f, cap = StrokeCap.Round)
-    drawLine(Color(0xFF333333), Offset(w * 0.36f, seat.y), Offset(w * 0.36f, fy), strokeWidth = strokeW() * 0.5f)
-    val hip = Offset(seat.x - w * 0.02f, seat.y - strokeW() * 0.5f)
-    val shoulder = Offset(top.x - w * 0.06f, top.y - strokeW() * 0.3f)
-    val foot = Offset(w * 0.16f, fy - strokeW() * 0.3f)
-    val db = Offset(shoulder.x + w * 0.02f, shoulder.y - h * (0.14f + rep * 0.22f))
-    limb(foot, Offset(w * 0.22f, fy - h * 0.20f), ForgeWhite)
-    limb(Offset(w * 0.22f, fy - h * 0.20f), hip, ForgeWhite)
-    limb(hip, shoulder, ForgeRed, 1.15f)
-    limb(shoulder, db, ForgeWhite)
-    drawRoundRect(ForgeRed, topLeft = Offset(db.x - strokeW() * 1.4f, db.y - strokeW() * 1.0f), size = Size(strokeW() * 2.8f, strokeW() * 2.0f), cornerRadius = CornerRadius(4f, 4f))
-    head(Offset(top.x + w * 0.03f, top.y - h * 0.07f))
+    drawCartoonCapsule(Offset(w * 0.36f, seat.y), Offset(w * 0.36f, fy), u * 0.78f, CartoonProp, highlight = null)
+    drawCartoonCapsule(seat, top, u * 1.55f, Color(0xFF343744), highlight = null)
+
+    val hip = Offset(seat.x - w * 0.02f, seat.y - u * 0.8f)
+    val shoulder = Offset(top.x - w * 0.06f, top.y - u * 0.5f)
+    val foot = Offset(w * 0.16f, fy - u * 0.5f)
+    val knee = Offset(w * 0.22f, fy - h * 0.20f)
+    val db = Offset(shoulder.x + w * 0.02f, shoulder.y - h * (0.14f + rep * 0.21f))
+
+    drawCartoonCapsule(knee, foot, u * 1.0f, CartoonSkin)
+    drawCartoonSneaker(foot, facingRight = false, scale = 0.84f)
+    drawCartoonCapsule(hip, knee, u * 1.22f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.15f, glow = rep > 0.3f)
+    drawCartoonCapsule(shoulder, db, u * 0.94f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonDumbbell(db, scale = 0.95f)
+    drawCartoonHead(Offset(top.x + w * 0.02f, top.y - h * 0.10f), u * 1.48f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawBentRow(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val foot = Offset(w * 0.42f, fy - strokeW() * 0.3f)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.48f, w * 0.38f)
+
+    val foot = Offset(w * 0.42f, fy - u * 0.5f)
     val knee = Offset(w * 0.46f, fy - h * 0.24f)
     val hip = Offset(w * 0.36f, fy - h * 0.45f)
-    val shoulder = Offset(w * 0.62f, fy - h * 0.60f)
+    val shoulder = Offset(w * 0.62f, fy - h * 0.59f)
     val bar = Offset(w * (0.62f - rep * 0.10f), fy - h * (0.28f + rep * 0.20f))
-    val elbow = Offset(w * (0.58f - rep * 0.11f), (shoulder.y + bar.y) * 0.50f - rep * h * 0.10f)
+    val elbow = Offset(w * (0.58f - rep * 0.11f), (shoulder.y + bar.y) * 0.50f - rep * h * 0.09f)
 
-    limb(foot, knee, ForgeWhite)
-    limb(knee, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeRed, 1.15f)
-    limb(shoulder, elbow, ForgeRed)
-    limb(elbow, bar, ForgeWhite)
-    drawBarbell(bar, plateRadius = strokeW() * 1.8f)
-    head(Offset(shoulder.x + w * 0.08f, shoulder.y - h * 0.05f))
+    drawCartoonCapsule(foot, knee, u * 1.05f, CartoonSkin)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.86f)
+    drawCartoonCapsule(knee, hip, u * 1.26f, CartoonShorts)
+    drawCartoonTorso(hip, shoulder, u * 2.2f, glow = rep > 0.3f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.3f)
+    drawCartoonCapsule(elbow, bar, u * 0.88f, CartoonSkin)
+    drawCartoonBarbell(bar, plateRadius = u * 1.8f)
+    drawCartoonHead(Offset(shoulder.x + w * 0.08f, shoulder.y - h * 0.07f), u * 1.50f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawFacePull(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val pulley = Offset(w * 0.86f, fy - h * 0.68f)
-    drawLine(Color(0xFF4A4A4A), Offset(pulley.x, fy), Offset(pulley.x, h * 0.12f), strokeWidth = strokeW() * 0.6f)
+    val fy = cFloorY()
+    val u = cUnit()
+    val pulley = Offset(w * 0.85f, fy - h * 0.66f)
+    drawCartoonCableMachine(pulley.x, pulley.y)
+    drawCartoonShadow(w * 0.38f, w * 0.28f)
+
+    val foot = Offset(w * 0.38f, fy - u * 0.5f)
     val hip = Offset(w * 0.36f, fy - h * 0.42f)
-    val foot = Offset(w * 0.38f, fy - strokeW() * 0.3f)
-    val shoulder = Offset(w * 0.38f, fy - h * 0.64f)
-    val hd = Offset(shoulder.x, shoulder.y - h * 0.10f)
+    val shoulder = Offset(w * 0.38f, fy - h * 0.63f)
+    val hd = Offset(shoulder.x, shoulder.y - h * 0.12f)
     val hand = Offset(w * (0.64f - rep * 0.20f), hd.y + h * 0.03f)
     val elbow = Offset(w * (0.50f - rep * 0.16f), shoulder.y - rep * h * 0.05f)
-    // Cable line
-    drawLine(ForgeRed, pulley, hand, strokeWidth = 3f)
-    limb(foot, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeWhite, 1.1f)
-    limb(shoulder, elbow, ForgeRed)
-    limb(elbow, hand, ForgeRed)
-    joint(shoulder, ForgeRed)
-    head(hd)
+
+    drawLine(ForgeRed, pulley, hand, strokeWidth = 3.5f, cap = StrokeCap.Round)
+    drawCartoonCapsule(foot, hip, u * 1.20f, CartoonShorts)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.85f)
+    drawCartoonTorso(hip, shoulder, u * 2.15f)
+    drawCartoonCapsule(shoulder, elbow, u * 0.96f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonCapsule(elbow, hand, u * 0.88f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonHand(hand, u * 0.55f)
+    drawCartoonHead(hd, u * 1.54f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawBicepCurl(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val foot = Offset(w * 0.48f, fy - strokeW() * 0.3f)
+    val fy = cFloorY()
+    val u = cUnit()
+    drawCartoonShadow(w * 0.48f, w * 0.28f)
+
+    val foot = Offset(w * 0.48f, fy - u * 0.5f)
     val hip = Offset(w * 0.48f, fy - h * 0.42f)
-    val shoulder = Offset(w * 0.48f, fy - h * 0.65f)
-    val elbow = Offset(w * 0.50f, fy - h * 0.47f)
+    val shoulder = Offset(w * 0.48f, fy - h * 0.63f)
+    val elbow = Offset(w * 0.50f, fy - h * 0.46f)
     val angle = (PI * 0.55 - rep * PI * 0.85).toFloat()
     val armLen = h * 0.20f
-    val hand = Offset(elbow.x + cos(angle) * armLen * 0.8f, elbow.y + sin(angle) * armLen)
+    val hand = Offset(elbow.x + cos(angle) * armLen * 0.85f, elbow.y + sin(angle) * armLen)
 
-    limb(foot, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeWhite, 1.15f)
-    limb(shoulder, elbow, ForgeRed, 1.15f)
-    limb(elbow, hand, ForgeRed)
-    joint(elbow, ForgeWhite, 0.45f)
-    drawCircle(ForgeRedBright, radius = strokeW() * 1.1f, center = hand)
-    head(Offset(shoulder.x, shoulder.y - h * 0.10f))
+    drawCartoonCapsule(foot, hip, u * 1.22f, CartoonShorts)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.88f)
+    drawCartoonTorso(hip, shoulder, u * 2.2f)
+    drawCartoonCapsule(shoulder, elbow, u * 1.05f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonCapsule(elbow, hand, u * 0.94f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonDumbbell(hand, scale = 0.9f)
+    drawCartoonHead(Offset(shoulder.x, shoulder.y - h * 0.12f), u * 1.56f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawTricepPushdown(rep: Float) {
-    drawFloor()
     val w = size.width
     val h = size.height
-    val fy = floorY()
-    val pulley = Offset(w * 0.78f, h * 0.14f)
-    drawLine(Color(0xFF4A4A4A), Offset(pulley.x, fy), Offset(pulley.x, h * 0.10f), strokeWidth = strokeW() * 0.6f)
-    val foot = Offset(w * 0.42f, fy - strokeW() * 0.3f)
+    val fy = cFloorY()
+    val u = cUnit()
+    val pulley = Offset(w * 0.78f, h * 0.16f)
+    drawCartoonCableMachine(pulley.x, pulley.y)
+    drawCartoonShadow(w * 0.42f, w * 0.28f)
+
+    val foot = Offset(w * 0.42f, fy - u * 0.5f)
     val hip = Offset(w * 0.42f, fy - h * 0.42f)
-    val shoulder = Offset(w * 0.44f, fy - h * 0.64f)
+    val shoulder = Offset(w * 0.44f, fy - h * 0.63f)
     val elbow = Offset(w * 0.48f, fy - h * 0.46f)
     val angle = (-PI * 0.32 + rep * PI * 0.75).toFloat()
     val armLen = h * 0.20f
     val hand = Offset(elbow.x + cos(angle) * armLen, elbow.y + sin(angle) * armLen)
-    drawLine(ForgeRed, pulley, hand, strokeWidth = 3f)
-    limb(foot, hip, ForgeWhite)
-    limb(hip, shoulder, ForgeWhite, 1.15f)
-    limb(shoulder, elbow, ForgeWhite)
-    limb(elbow, hand, ForgeRed, 1.15f)
-    joint(elbow, ForgeRed, 0.5f)
-    head(Offset(shoulder.x, shoulder.y - h * 0.10f))
+
+    drawLine(ForgeRed, pulley, hand, strokeWidth = 3.5f, cap = StrokeCap.Round)
+    drawCartoonCapsule(foot, hip, u * 1.22f, CartoonShorts)
+    drawCartoonSneaker(foot, facingRight = true, scale = 0.88f)
+    drawCartoonTorso(hip, shoulder, u * 2.2f)
+    drawCartoonCapsule(shoulder, elbow, u * 1.02f, CartoonSkin)
+    drawCartoonCapsule(elbow, hand, u * 0.95f, CartoonSkin, glow = rep > 0.25f)
+    drawCartoonHand(hand, u * 0.56f)
+    drawCartoonHead(Offset(shoulder.x, shoulder.y - h * 0.12f), u * 1.54f, facingRight = true, effort = rep)
 }
 
 private fun DrawScope.drawGenericPulse(p: Float) {
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val pulse = (0.5f + 0.5f * sin(p * 2f * PI.toFloat()))
+    val w = size.width
+    val h = size.height
+    val fy = cFloorY()
+    val u = cUnit()
+    val cx = w * 0.50f
+    val pulse = 0.5f + 0.5f * sin(p * 2f * PI.toFloat())
+    drawCartoonShadow(cx, w * 0.30f)
     drawCircle(
-        ForgeRed.copy(alpha = 0.22f + pulse * 0.3f),
-        radius = size.minDimension * (0.24f + pulse * 0.12f),
-        center = Offset(cx, cy),
+        ForgeRed.copy(alpha = 0.22f + pulse * 0.28f),
+        radius = size.minDimension * (0.26f + pulse * 0.10f),
+        center = Offset(cx, h * 0.48f),
         style = Stroke(width = 4f)
     )
-    drawCircle(ForgeWhite, radius = size.minDimension * 0.08f, center = Offset(cx, cy - size.height * 0.16f))
-    limb(Offset(cx, cy - size.height * 0.08f), Offset(cx, cy + size.height * 0.14f), ForgeRed, 1.1f)
-    limb(Offset(cx - size.width * 0.12f, cy - size.height * 0.02f), Offset(cx + size.width * 0.12f, cy - size.height * 0.02f), ForgeWhite, 0.9f)
-    limb(Offset(cx, cy + size.height * 0.14f), Offset(cx - size.width * 0.09f, cy + size.height * 0.30f), ForgeWhite)
-    limb(Offset(cx, cy + size.height * 0.14f), Offset(cx + size.width * 0.09f, cy + size.height * 0.30f), ForgeWhite)
+    val hip = Offset(cx, fy - h * 0.40f)
+    val shoulder = Offset(cx, fy - h * 0.62f)
+    drawCartoonCapsule(Offset(cx - w * 0.06f, fy - u * 0.5f), hip, u * 1.18f, CartoonShorts)
+    drawCartoonCapsule(Offset(cx + w * 0.06f, fy - u * 0.5f), hip, u * 1.18f, CartoonShorts)
+    drawCartoonSneaker(Offset(cx - w * 0.06f, fy - u * 0.5f), facingRight = false, scale = 0.82f)
+    drawCartoonSneaker(Offset(cx + w * 0.06f, fy - u * 0.5f), facingRight = true, scale = 0.82f)
+    drawCartoonTorso(hip, shoulder, u * 2.25f, frontView = true, glow = pulse > 0.4f)
+    drawCartoonCapsule(shoulder, Offset(cx - w * 0.16f, shoulder.y + h * 0.14f), u * 0.92f, CartoonSkin)
+    drawCartoonCapsule(shoulder, Offset(cx + w * 0.16f, shoulder.y + h * 0.14f), u * 0.92f, CartoonSkin)
+    drawCartoonHead(Offset(cx, shoulder.y - h * 0.12f), u * 1.56f, frontView = true)
 }
