@@ -57,6 +57,7 @@ fun DietScreen(
     val allFasts by viewModel.allFasts.collectAsStateWithLifecycle()
     val customFastH by viewModel.customFastingHours.collectAsStateWithLifecycle()
     val customEatH by viewModel.customEatingHours.collectAsStateWithLifecycle()
+    val currentDateKey by viewModel.currentDateKey.collectAsStateWithLifecycle()
     val streaks by viewModel.streaks.collectAsStateWithLifecycle()
 
     var showCustomFoodDialog by remember { mutableStateOf(false) }
@@ -353,15 +354,21 @@ fun DietScreen(
                     ForgeCard(modifier = Modifier.fillMaxWidth()) {
                         ForgeSectionHeader(title = "Weekly Calendar")
                         Spacer(Modifier.height(10.dp))
-                        val completedDates = allFasts.filter { it.isCompleted }.map {
-                            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it.endTimeMs ?: it.startTimeMs))
-                        }.toSet()
+                        val completedDates = remember(allFasts) {
+                            allFasts.filter { it.isCompleted }.map {
+                                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it.endTimeMs ?: it.startTimeMs))
+                            }.toSet()
+                        }
+                        val weekDays = remember(currentDateKey) {
+                            (6 downTo 0).map { ago ->
+                                ForgeFormatters.dateKeyDaysAgo(ago) to ForgeFormatters.shortDayLabel(ago)
+                            }
+                        }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            (6 downTo 0).forEach { ago ->
-                                val key = ForgeFormatters.dateKeyDaysAgo(ago)
+                            weekDays.forEach { (key, label) ->
                                 val hit = key in completedDates
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(ForgeFormatters.shortDayLabel(ago), style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
                                     Spacer(Modifier.height(4.dp))
                                     Surface(
                                         shape = MaterialTheme.shapes.small,

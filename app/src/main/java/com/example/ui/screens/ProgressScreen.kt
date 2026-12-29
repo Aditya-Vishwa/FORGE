@@ -39,9 +39,10 @@ fun ProgressScreen(
     val workouts by viewModel.allWorkouts.collectAsStateWithLifecycle()
     val meals by viewModel.allMeals.collectAsStateWithLifecycle()
     val measurements by viewModel.bodyMeasurements.collectAsStateWithLifecycle()
+    val currentDateKey by viewModel.currentDateKey.collectAsStateWithLifecycle()
     val streaks by viewModel.streaks.collectAsStateWithLifecycle()
 
-    val validKeys = remember(timeFilter) {
+    val validKeys = remember(timeFilter, currentDateKey) {
         (0 until timeFilter.days).map { ForgeFormatters.dateKeyDaysAgo(it) }.toSet()
     }
     val filteredWorkouts = remember(workouts, validKeys) { workouts.filter { it.dateKey in validKeys } }
@@ -72,7 +73,7 @@ fun ProgressScreen(
             ChartPoint(it.key.takeLast(5), it.value.sumOf { m -> m.proteinG }.toFloat())
         }
     }
-    val durationPoints = remember(filteredWorkouts, timeFilter) {
+    val durationPoints = remember(filteredWorkouts, timeFilter, currentDateKey) {
         (if (timeFilter == TimeFilter.WEEK) (6 downTo 0) else (9 downTo 0)).map { ago ->
             val key = ForgeFormatters.dateKeyDaysAgo(ago)
             val mins = filteredWorkouts.filter { it.dateKey == key }.sumOf { it.durationSec } / 60f

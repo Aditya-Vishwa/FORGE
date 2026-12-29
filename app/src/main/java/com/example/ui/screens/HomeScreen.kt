@@ -54,6 +54,7 @@ fun HomeScreen(
     val allWorkouts by viewModel.allWorkouts.collectAsStateWithLifecycle()
     val challengeTasks by viewModel.challengeTasks.collectAsStateWithLifecycle()
     val selectedDay by viewModel.selectedChallengeDay.collectAsStateWithLifecycle()
+    val currentDateKey by viewModel.currentDateKey.collectAsStateWithLifecycle()
     val streaks by viewModel.streaks.collectAsStateWithLifecycle()
     val energy by viewModel.energyBalance.collectAsStateWithLifecycle()
     val activePlan by viewModel.activeDietPlan.collectAsStateWithLifecycle()
@@ -76,7 +77,11 @@ fun HomeScreen(
     val tasksDone = dayTasks.count { it.isCompleted }
     val taskPct = if (dayTasks.isNotEmpty()) (tasksDone * 100) / dayTasks.size else 0
 
-    val weeklyPoints = remember(allWorkouts) {
+    val displayDate = remember(currentDateKey) {
+        ForgeFormatters.displayDate(currentDateKey)
+    }
+
+    val weeklyPoints = remember(allWorkouts, currentDateKey) {
         (6 downTo 0).map { daysAgo ->
             val key = ForgeFormatters.dateKeyDaysAgo(daysAgo)
             val mins = allWorkouts.filter { it.dateKey == key }.sumOf { it.durationSec } / 60f
@@ -84,7 +89,7 @@ fun HomeScreen(
         }
     }
 
-    val quickCards = remember {
+    val quickCards = remember(selectedDay) {
         listOf(
             QuickAccessItem("Diet & Fasting", "Macros & timer", Icons.Default.Restaurant, "qa_diet", onOpenDiet),
             QuickAccessItem("Running", "GPS & pace", Icons.AutoMirrored.Filled.DirectionsRun, "qa_running", onOpenRunning),
@@ -163,7 +168,7 @@ fun HomeScreen(
                     ForgeHeroBanner(
                         imageRes = R.drawable.img_hero_forge,
                         contentDescription = "Forge strength training hero",
-                        eyebrow = "${ForgeFormatters.displayToday()} · DAY $selectedDay",
+                        eyebrow = "$displayDate · DAY $selectedDay",
                         headline = if (profile.name.isBlank()) "EXECUTE TODAY" else profile.name,
                         subtext = profile.currentTrainingPlan,
                         trailing = {

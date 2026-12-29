@@ -26,6 +26,7 @@ class ForgePreferences(private val context: Context) {
         val WATER_PRESET_1_ML = intPreferencesKey("water_preset_1_ml")
         val WATER_PRESET_2_ML = intPreferencesKey("water_preset_2_ml")
         val WATER_PRESET_3_ML = intPreferencesKey("water_preset_3_ml")
+        val LAST_ACTIVE_DATE_KEY = stringPreferencesKey("last_active_date_key")
     }
 
     val voiceIntervalMeters: Flow<Int> = context.forgeDataStore.data.map {
@@ -34,6 +35,10 @@ class ForgePreferences(private val context: Context) {
 
     val selectedChallengeDay: Flow<Int> = context.forgeDataStore.data.map {
         it[Keys.SELECTED_CHALLENGE_DAY] ?: 1
+    }
+
+    val lastActiveDateKey: Flow<String?> = context.forgeDataStore.data.map {
+        it[Keys.LAST_ACTIVE_DATE_KEY]
     }
 
     val localPrivacyOnly: Flow<Boolean> = context.forgeDataStore.data.map {
@@ -74,6 +79,10 @@ class ForgePreferences(private val context: Context) {
 
     suspend fun setSelectedChallengeDay(day: Int) {
         context.forgeDataStore.edit { it[Keys.SELECTED_CHALLENGE_DAY] = day }
+    }
+
+    suspend fun setLastActiveDateKey(dateKey: String) {
+        context.forgeDataStore.edit { it[Keys.LAST_ACTIVE_DATE_KEY] = dateKey }
     }
 
     suspend fun setLocalPrivacyOnly(enabled: Boolean) {

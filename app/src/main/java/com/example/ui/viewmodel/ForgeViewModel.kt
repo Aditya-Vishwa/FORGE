@@ -14,18 +14,29 @@ import com.example.domain.*
 import com.example.notifications.ForgeAlarmScheduler
 import com.example.notifications.ForgeNotificationHelper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "ForgeViewModel"
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ForgeViewModel(
     val repository: ForgeRepository,
     private val aiService: FoodScanAiService
 ) : ViewModel() {
 
-    private val todayKey: String = ForgeFormatters.todayKey()
+    private val _currentDateKey = MutableStateFlow(ForgeFormatters.todayKey())
+    val currentDateKey: StateFlow<String> = _currentDateKey.asStateFlow()
+
+    private val rolloverMutex = Mutex()
+    private val seededDeferred = CompletableDeferred<Unit>()
 
     val profile: StateFlow<UserProfileEntity> = repository.profile
         .map { it ?: ForgeSeedData.defaultProfile }
@@ -34,13 +45,15 @@ class ForgeViewModel(
     val allFoods: StateFlow<List<FoodItemEntity>> = repository.allFoods
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayMeals: StateFlow<List<MealLogEntity>> = repository.mealsForDate(todayKey)
+    val todayMeals: StateFlow<List<MealLogEntity>> = _currentDateKey
+        .flatMapLatest { dateKey -> repository.mealsForDate(dateKey) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allMeals: StateFlow<List<MealLogEntity>> = repository.allMeals
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayWaterLogs: StateFlow<List<WaterLogEntity>> = repository.waterLogsForDate(todayKey)
+    val todayWaterLogs: StateFlow<List<WaterLogEntity>> = _currentDateKey
+        .flatMapLatest { dateKey -> repository.waterLogsForDate(dateKey) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val todayWaterMl: StateFlow<Int> = todayWaterLogs
@@ -62,7 +75,8 @@ class ForgeViewModel(
     val allWorkouts: StateFlow<List<WorkoutSessionEntity>> = repository.allWorkouts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayWorkouts: StateFlow<List<WorkoutSessionEntity>> = repository.workoutsForDate(todayKey)
+    val todayWorkouts: StateFlow<List<WorkoutSessionEntity>> = _currentDateKey
+        .flatMapLatest { dateKey -> repository.workoutsForDate(dateKey) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val customModes: StateFlow<List<CustomTrainingModeEntity>> = repository.customModes
@@ -105,8 +119,8 @@ class ForgeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val streaks: StateFlow<StreakSummary> = combine(
-        allWorkouts, allMeals, allFasts, profile
-    ) { w, m, f, p ->
+        allWorkouts, allMeals, allFasts, profile, _currentDateKey
+    ) { w, m, f, p, _ ->
         repository.computeStreaks(w, m, f, p)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StreakSummary())
 
@@ -148,7 +162,58 @@ class ForgeViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            seededDeferred.complete(Unit)
+            handleDayRolloverLocked()
             repository.refreshAchievements()
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(ForgeFormatters.msUntilNextMidnight())
+                checkAndHandleDayRollover()
+            }
+        }
+    }
+
+    /**
+     * Refreshes today's date key and automatically advances the active Challenge Day
+     * when the calendar date has moved forward since the last recorded active day.
+     */
+    fun checkAndHandleDayRollover() {
+        viewModelScope.launch {
+            seededDeferred.await()
+            handleDayRolloverLocked()
+        }
+    }
+
+    private suspend fun handleDayRolloverLocked() {
+        rolloverMutex.withLock {
+            val today = ForgeFormatters.todayKey()
+            _currentDateKey.value = today
+
+            val lastActive = repository.prefs.lastActiveDateKey.first()
+            if (lastActive.isNullOrBlank()) {
+                repository.prefs.setLastActiveDateKey(today)
+                return
+            }
+
+            if (lastActive == today) return
+
+            val deltaDays = ForgeFormatters.daysBetweenKeys(lastActive, today)
+            repository.prefs.setLastActiveDateKey(today)
+
+            if (deltaDays > 0) {
+                val currentDay = repository.prefs.selectedChallengeDay.first()
+                val newDay = if (currentDay <= 0) deltaDays.coerceAtLeast(1) else currentDay + deltaDays
+
+                val existingTasks = repository.challengeTasks.first()
+                if (existingTasks.none { it.dayNumber == newDay }) {
+                    repository.generateNextChallengeDay(newDay, "FORGE Protocol")
+                }
+
+                repository.prefs.setSelectedChallengeDay(newDay)
+                repository.refreshAchievements()
+                _snackbarMessage.value = "Welcome to Day $newDay!"
+            }
         }
     }
 
@@ -202,7 +267,12 @@ class ForgeViewModel(
 
     fun addWater(ml: Int) = viewModelScope.launch {
         if (ml <= 0) return@launch
-        repository.addWater(ml, todayKey)
+        val activeDate = ForgeFormatters.todayKey()
+        if (activeDate != _currentDateKey.value) {
+            seededDeferred.await()
+            handleDayRolloverLocked()
+        }
+        repository.addWater(ml, activeDate)
         _snackbarMessage.value = "Added $ml ml water"
     }
 
@@ -224,7 +294,12 @@ class ForgeViewModel(
     }
 
     fun resetTodayWater() = viewModelScope.launch {
-        repository.resetTodayWater(todayKey)
+        val activeDate = ForgeFormatters.todayKey()
+        if (activeDate != _currentDateKey.value) {
+            seededDeferred.await()
+            handleDayRolloverLocked()
+        }
+        repository.resetTodayWater(activeDate)
         _snackbarMessage.value = "Today's water log cleared"
     }
 

@@ -119,25 +119,77 @@ object EnergyBalanceCalculator {
 }
 
 object ForgeFormatters {
-    private val dateKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    private val displayDateFormat = SimpleDateFormat("EEE, MMM d", Locale.US)
-    private val shortDayFormat = SimpleDateFormat("EEE", Locale.US)
+    private fun dateKeyFmt() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private fun displayDateFmt() = SimpleDateFormat("EEE, MMM d", Locale.US)
+    private fun shortDayFmt() = SimpleDateFormat("EEE", Locale.US)
 
-    fun todayKey(): String = dateKeyFormat.format(Date())
+    fun todayKey(): String = dateKeyFmt().format(Date())
 
     fun dateKeyDaysAgo(daysAgo: Int): String {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
-        return dateKeyFormat.format(cal.time)
+        return dateKeyFmt().format(cal.time)
     }
 
     fun shortDayLabel(daysAgo: Int): String {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
-        return shortDayFormat.format(cal.time).uppercase(Locale.US)
+        return shortDayFmt().format(cal.time).uppercase(Locale.US)
     }
 
-    fun displayToday(): String = displayDateFormat.format(Date()).uppercase(Locale.US)
+    fun displayToday(): String = displayDateFmt().format(Date()).uppercase(Locale.US)
+
+    fun displayDate(dateKey: String): String {
+        val parsed = runCatching { dateKeyFmt().parse(dateKey) }.getOrNull()
+        return displayDateFmt().format(parsed ?: Date()).uppercase(Locale.US)
+    }
+
+    /**
+     * DST-safe calendar day difference between two yyyy-MM-dd keys.
+     * Returns 0 if fromDateKey >= toDateKey or either key cannot be parsed.
+     */
+    fun daysBetweenKeys(fromDateKey: String, toDateKey: String): Int {
+        if (fromDateKey == toDateKey) return 0
+        val fmt = dateKeyFmt().apply { isLenient = false }
+        val fromDate = runCatching { fmt.parse(fromDateKey) }.getOrNull() ?: return 0
+        val toDate = runCatching { fmt.parse(toDateKey) }.getOrNull() ?: return 0
+        val fromCal = Calendar.getInstance().apply {
+            time = fromDate
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val toCal = Calendar.getInstance().apply {
+            time = toDate
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (!fromCal.before(toCal)) return 0
+        var days = 0
+        while (fromCal.before(toCal) && days < 365) {
+            fromCal.add(Calendar.DAY_OF_YEAR, 1)
+            days++
+        }
+        return days
+    }
+
+    /**
+     * Milliseconds until 00:00:01 local time on the next calendar day.
+     */
+    fun msUntilNextMidnight(): Long {
+        val now = Calendar.getInstance()
+        val next = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 1)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return (next.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L)
+    }
 
     fun formatDuration(totalSeconds: Long): String {
         val s = totalSeconds.coerceAtLeast(0L)

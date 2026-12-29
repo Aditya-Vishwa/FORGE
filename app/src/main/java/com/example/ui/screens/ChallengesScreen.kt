@@ -198,10 +198,17 @@ fun ChallengesScreen(
 
         // Day selector strip
         item {
+            val dayScrollState = rememberScrollState()
+            val selectedIndex = availableDays.indexOf(selectedDay).coerceAtLeast(0)
+            LaunchedEffect(selectedIndex, availableDays.size) {
+                if (selectedIndex > 2) {
+                    dayScrollState.animateScrollTo(dayScrollState.maxValue)
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(dayScrollState),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 availableDays.forEach { day ->
