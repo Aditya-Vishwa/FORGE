@@ -1,6 +1,11 @@
 package com.example
 
 import android.app.Application
+import android.os.Build
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import com.example.di.AppContainer
 import com.example.notifications.ForgeAlarmScheduler
 import com.example.notifications.ForgeNotificationHelper
@@ -11,7 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class ForgeApplication : Application() {
+class ForgeApplication : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
@@ -30,5 +35,18 @@ class ForgeApplication : Application() {
             val tasks = container.repository.challengeTasks.first()
             ForgeAlarmScheduler.scheduleAllTaskReminders(this@ForgeApplication, tasks)
         }
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .components {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
+            .crossfade(true)
+            .build()
     }
 }
