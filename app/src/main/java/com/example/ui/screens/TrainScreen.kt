@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,8 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.CustomTrainingModeEntity
-import com.example.domain.ForgeFormatters
-import com.example.domain.TrainingMode
+import com.example.domain.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
@@ -30,7 +30,8 @@ private data class ModeEntry(
     val title: String,
     val desc: String,
     val icon: ImageVector,
-    val tag: String
+    val tag: String,
+    val isAbsCoreShortcut: Boolean = false
 )
 
 @Composable
@@ -41,32 +42,56 @@ fun TrainScreen(
     onOpenStrength: () -> Unit,
     onOpenCalisthenics: () -> Unit,
     onOpenNoEquipment: () -> Unit,
+    onOpenAbsCore: () -> Unit,
     onOpenStretching: () -> Unit,
     onOpenMobility: () -> Unit,
     onOpenFaceNeck: () -> Unit,
+    onOpenPlannedWorkout: (PlannedWorkoutDay) -> Unit,
     onOpenCustomWorkout: (CustomTrainingModeEntity?) -> Unit,
     onOpenChallenges: () -> Unit
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val workouts by viewModel.allWorkouts.collectAsStateWithLifecycle()
     val customModes by viewModel.customModes.collectAsStateWithLifecycle()
+    val streaks by viewModel.streaks.collectAsStateWithLifecycle()
+    val plan by viewModel.weeklyTrainingPlan.collectAsStateWithLifecycle()
+    val coachConfig by viewModel.trainingCoachConfig.collectAsStateWithLifecycle()
 
+    var selectedDayIndex by remember(plan.todayDayIndex) { mutableIntStateOf(plan.todayDayIndex) }
+    var showCoachSetup by remember { mutableStateOf(false) }
     var showAddModeDialog by remember { mutableStateOf(false) }
+    var previewExercise by remember { mutableStateOf<ExerciseTemplate?>(null) }
+    var swapTarget by remember { mutableStateOf<PlannedExercise?>(null) }
+
+    val selectedDay = plan.days.getOrNull(selectedDayIndex) ?: plan.todayWorkout
+    val nextRecommended = plan.nextRecommendedWorkout
 
     val coreModes = remember {
         listOf(
-            ModeEntry(TrainingMode.RUNNING, "Running", "GPS route, auto run/walk, voice splits", Icons.AutoMirrored.Filled.DirectionsRun, "mode_running"),
-            ModeEntry(TrainingMode.WALKING, "Walking", "Calibrated steps, distance & pace", Icons.AutoMirrored.Filled.DirectionsWalk, "mode_walking"),
-            ModeEntry(TrainingMode.SKIPPING, "Skipping Rope", "Motion jump counter, sets & rest timer", Icons.Default.Bolt, "mode_skipping"),
-            ModeEntry(TrainingMode.CYCLING, "Cycling", "Speed, max speed, route & elevation", Icons.Default.PedalBike, "mode_cycling"),
-            ModeEntry(TrainingMode.HIKING, "Hiking", "Trail route, elevation gain & pace", Icons.Default.Terrain, "mode_hiking"),
+            ModeEntry(TrainingMode.NO_EQUIPMENT, "Abs & Core", "Upper, lower, obliques & deep core", Icons.Default.Bolt, "mode_abs_core", isAbsCoreShortcut = true),
             ModeEntry(TrainingMode.STRENGTH, "Strength Training", "Exercise library, sets, weight & rest", Icons.Default.FitnessCenter, "mode_strength"),
             ModeEntry(TrainingMode.CALISTHENICS, "Calisthenics", "Bodyweight push-ups, pull-ups, planks", Icons.Default.AccessibilityNew, "mode_calisthenics"),
             ModeEntry(TrainingMode.NO_EQUIPMENT, "No-Equipment", "Jumping jacks, lunges, sit-ups, leg raises", Icons.Default.SportsGymnastics, "mode_no_equipment"),
+            ModeEntry(TrainingMode.RUNNING, "Running", "GPS route, auto run/walk, voice splits", Icons.AutoMirrored.Filled.DirectionsRun, "mode_running"),
+            ModeEntry(TrainingMode.WALKING, "Walking", "Calibrated steps, distance & pace", Icons.AutoMirrored.Filled.DirectionsWalk, "mode_walking"),
+            ModeEntry(TrainingMode.SKIPPING, "Skipping Rope", "Motion jump counter, sets & rest timer", Icons.Default.FlashOn, "mode_skipping"),
+            ModeEntry(TrainingMode.CYCLING, "Cycling", "Speed, max speed, route & elevation", Icons.Default.PedalBike, "mode_cycling"),
+            ModeEntry(TrainingMode.HIKING, "Hiking", "Trail route, elevation gain & pace", Icons.Default.Terrain, "mode_hiking"),
             ModeEntry(TrainingMode.STRETCHING, "Stretching", "Guided flexibility holds & recovery", Icons.Default.SelfImprovement, "mode_stretching"),
             ModeEntry(TrainingMode.MOBILITY, "Mobility Training", "Joint flow, spine, hips & shoulders", Icons.Default.AllInclusive, "mode_mobility"),
             ModeEntry(TrainingMode.FACE_NECK, "Face, Jaw & Neck", "Facial sculpt, jawline holds & neck care", Icons.Default.Face, "mode_face_neck"),
         )
+    }
+
+    val sortedModes = remember(plan.goal, coreModes) {
+        val recommended = plan.goalProfile.recommendedModes
+        coreModes.sortedByDescending { entry ->
+            when {
+                entry.isAbsCoreShortcut && plan.goal == FitnessGoal.FAT_LOSS -> 2
+                entry.mode in recommended -> 1
+                else -> 0
+            }
+        }
     }
 
     LazyColumn(
@@ -81,41 +106,117 @@ fun TrainScreen(
             ForgeHeroBanner(
                 imageRes = R.drawable.img_train_banner,
                 contentDescription = "Night running track banner",
-                eyebrow = "FORGE TRAINING HUB",
-                headline = "PICK YOUR WEAPON",
+                eyebrow = "FORGE TRAINING COACH · ${plan.goalProfile.shortTitle}",
+                headline = plan.goal.label.uppercase(),
                 subtext = if (profile.stepCalibrated) {
-                    String.format(java.util.Locale.US, "Stride calibrated: %.2f m", profile.stepLengthMeters)
+                    String.format(java.util.Locale.US, "Stride %.2f m · %d/%d workouts done this week", profile.stepLengthMeters, plan.completedCount, plan.scheduledTrainingCount)
                 } else {
-                    "Step calibration recommended before first run"
+                    "${plan.completedCount}/${plan.scheduledTrainingCount} workouts done this week · Calibrate stride for GPS"
                 },
-                height = 152.dp
+                height = 148.dp
             )
         }
 
+        // Personalized Training Coach Dashboard
+        item {
+            GoalCoachDashboardCard(
+                plan = plan,
+                workoutStreak = streaks.workoutStreak,
+                onEditPlan = { showCoachSetup = true }
+            )
+        }
+
+        // Weekly Schedule
         item {
             ForgeSectionHeader(
-                title = "Training Modes",
+                title = "Weekly Workout Schedule",
+                subtitle = "Tap any day to inspect, swap exercises, or start",
+                actionLabel = "Edit",
+                onActionClick = { showCoachSetup = true }
+            )
+            Spacer(Modifier.height(10.dp))
+            WeeklyScheduleStrip(
+                days = plan.days,
+                selectedDayIndex = selectedDay.dayIndex,
+                todayDayIndex = plan.todayDayIndex,
+                onSelectDay = { selectedDayIndex = it }
+            )
+        }
+
+        // Selected Day Coached Workout Card
+        item {
+            AnimatedContent(
+                targetState = selectedDay,
+                label = "selected_plan_day"
+            ) { day ->
+                PlannedDayDetailCard(
+                    day = day,
+                    isToday = day.dayIndex == plan.todayDayIndex,
+                    isNextRecommended = day.dayIndex == nextRecommended.dayIndex && !day.isCompletedThisWeek,
+                    onStartWorkout = {
+                        when {
+                            day.recommendedMode.isGps && day.focusTag == "CARDIO" -> onOpenGpsMode(day.recommendedMode)
+                            day.recommendedMode == TrainingMode.SKIPPING && day.focusTag == "CARDIO" -> onOpenSkipping()
+                            day.exercises.isNotEmpty() -> onOpenPlannedWorkout(day)
+                            day.recommendedMode.isGps -> onOpenGpsMode(day.recommendedMode)
+                            day.recommendedMode == TrainingMode.SKIPPING -> onOpenSkipping()
+                            else -> onOpenMobility()
+                        }
+                    },
+                    onToggleComplete = { viewModel.togglePlanDayCompleted(day.dayIndex) },
+                    onPreviewExercise = { ex -> previewExercise = ex.toTemplate() },
+                    onSwapExercise = { ex -> swapTarget = ex }
+                )
+            }
+        }
+
+        // Dedicated Abs & Core Spotlight (prominently placed for Fat Loss and accessible for all)
+        item {
+            AbsCoreSpotlightCard(
+                goal = plan.goal,
+                coreSessionsPerWeek = plan.coreSessionsPerWeek,
+                coreRecoveryNote = plan.goalProfile.coreRecoveryNote,
+                onOpenAbsCore = onOpenAbsCore
+            )
+        }
+
+        // Progressive Overload Intelligence
+        item {
+            OverloadHighlightsCard(tips = plan.progressiveOverloadHighlights)
+        }
+
+        // Existing Full Modes Library (prioritized for active goal)
+        item {
+            ForgeSectionHeader(
+                title = "All Training Modes",
+                subtitle = "Goal-matched modes highlighted first",
                 actionLabel = "+ Custom",
                 onActionClick = { showAddModeDialog = true }
             )
         }
 
-        items(coreModes, key = { it.mode.key }) { entry ->
+        items(sortedModes, key = { if (it.isAbsCoreShortcut) "abs_core" else it.mode.key }) { entry ->
+            val isGoalPick = (entry.isAbsCoreShortcut && plan.goal == FitnessGoal.FAT_LOSS) ||
+                (!entry.isAbsCoreShortcut && entry.mode in plan.goalProfile.recommendedModes)
             ForgeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(entry.tag),
                 onClick = {
-                    when (entry.mode) {
-                        TrainingMode.RUNNING, TrainingMode.WALKING, TrainingMode.CYCLING, TrainingMode.HIKING -> onOpenGpsMode(entry.mode)
-                        TrainingMode.SKIPPING -> onOpenSkipping()
-                        TrainingMode.STRENGTH -> onOpenStrength()
-                        TrainingMode.CALISTHENICS -> onOpenCalisthenics()
-                        TrainingMode.NO_EQUIPMENT -> onOpenNoEquipment()
-                        TrainingMode.STRETCHING -> onOpenStretching()
-                        TrainingMode.MOBILITY -> onOpenMobility()
-                        TrainingMode.FACE_NECK -> onOpenFaceNeck()
-                        TrainingMode.CUSTOM -> onOpenCustomWorkout(null)
+                    if (entry.isAbsCoreShortcut) {
+                        onOpenAbsCore()
+                    } else {
+                        when (entry.mode) {
+                            TrainingMode.RUNNING, TrainingMode.WALKING, TrainingMode.CYCLING, TrainingMode.HIKING -> onOpenGpsMode(entry.mode)
+                            TrainingMode.SKIPPING -> onOpenSkipping()
+                            TrainingMode.STRENGTH -> onOpenStrength()
+                            TrainingMode.CALISTHENICS -> onOpenCalisthenics()
+                            TrainingMode.NO_EQUIPMENT -> onOpenNoEquipment()
+                            TrainingMode.STRETCHING -> onOpenStretching()
+                            TrainingMode.MOBILITY -> onOpenMobility()
+                            TrainingMode.FACE_NECK -> onOpenFaceNeck()
+                            TrainingMode.CUSTOM -> onOpenCustomWorkout(null)
+                        }
                     }
                 },
                 contentPadding = PaddingValues(14.dp)
@@ -151,7 +252,10 @@ fun TrainScreen(
                             color = ForgeGrey
                         )
                     }
-                    if (entry.mode.isGps) {
+                    if (isGoalPick) {
+                        ForgeBadgePill("GOAL PICK", ForgeWarningColor)
+                        Spacer(Modifier.width(6.dp))
+                    } else if (entry.mode.isGps) {
                         ForgeBadgePill("GPS")
                         Spacer(Modifier.width(6.dp))
                     }
@@ -225,7 +329,7 @@ fun TrainScreen(
                 ForgeEmptyState(
                     icon = Icons.AutoMirrored.Filled.DirectionsRun,
                     title = "No Workouts Logged Yet",
-                    message = "Select Running, Skipping, Strength, or any mode above to record your first session."
+                    message = "Start today's recommended workout above or pick any mode to log your first session."
                 )
             }
         } else {
@@ -261,12 +365,46 @@ fun TrainScreen(
         }
     }
 
+    if (showCoachSetup) {
+        CoachSetupDialog(
+            currentGoal = plan.goal,
+            currentConfig = coachConfig,
+            onDismiss = { showCoachSetup = false },
+            onSave = { goal, exp, eq, days, dur ->
+                viewModel.updateTrainingCoachSetup(goal, exp, eq, days, dur)
+                showCoachSetup = false
+            }
+        )
+    }
+
     if (showAddModeDialog) {
         AddCustomModeDialog(
             onDismiss = { showAddModeDialog = false },
             onSave = { name, cat, unit, goal ->
                 viewModel.addCustomMode(CustomTrainingModeEntity(name = name, category = cat, metricLabel = unit, goalValue = goal))
                 showAddModeDialog = false
+            }
+        )
+    }
+
+    previewExercise?.let { ex ->
+        ExerciseFormDialog(
+            exercise = ex,
+            onDismiss = { previewExercise = null }
+        )
+    }
+
+    swapTarget?.let { target ->
+        ReplaceExerciseDialog(
+            exercise = target,
+            onDismiss = { swapTarget = null },
+            onSelect = { alt ->
+                viewModel.replacePlanExercise(target.id, alt)
+                swapTarget = null
+            },
+            onResetOriginal = {
+                viewModel.resetPlanExerciseReplacement(target.id)
+                swapTarget = null
             }
         )
     }

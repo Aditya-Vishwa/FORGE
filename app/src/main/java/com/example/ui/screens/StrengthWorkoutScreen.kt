@@ -34,7 +34,8 @@ private data class ActiveSetEntry(
 fun StrengthWorkoutScreen(
     category: ExerciseCategory,
     viewModel: ForgeViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    plannedDay: PlannedWorkoutDay? = null
 ) {
     BackHandler(onBack = onBack)
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -44,14 +45,26 @@ fun StrengthWorkoutScreen(
     var showAddExerciseDialog by remember { mutableStateOf(false) }
     var previewExercise by remember { mutableStateOf<ExerciseTemplate?>(null) }
 
-    val usesWeight = category.usesWeight
+    val usesWeight = if (plannedDay != null) {
+        plannedDay.exercises.any { it.category.usesWeight }
+    } else {
+        category.usesWeight
+    }
     val isStretchOrMobility = category == ExerciseCategory.STRETCHING ||
         category == ExerciseCategory.MOBILITY ||
         category == ExerciseCategory.FACE_NECK
 
     val customExerciseTemplates = remember { mutableStateListOf<ExerciseTemplate>() }
-    val library = remember(category, customExerciseTemplates.size) {
-        DEFAULT_EXERCISES.filter { it.category == category } + customExerciseTemplates
+    val plannedMetaByName = remember(plannedDay) {
+        plannedDay?.exercises?.associateBy { it.name }.orEmpty()
+    }
+    val library = remember(category, plannedDay, customExerciseTemplates.size) {
+        val base = if (plannedDay != null && plannedDay.exercises.isNotEmpty()) {
+            plannedDay.exercises.map { it.toTemplate() }
+        } else {
+            DEFAULT_EXERCISES.filter { it.category == category }
+        }
+        base + customExerciseTemplates
     }
 
     LaunchedEffect(Unit) {
@@ -64,12 +77,14 @@ fun StrengthWorkoutScreen(
 
     val totalVolume = loggedSets.sumOf { it.reps * it.weightKg }
 
-    val librarySubtitle = when (category) {
-        ExerciseCategory.STRETCHING -> "Hold calmly · Tap any cartoon demo for form cues"
-        ExerciseCategory.MOBILITY -> "Controlled range · Tap any cartoon demo for cues"
-        ExerciseCategory.NO_EQUIPMENT -> "Zero gear needed · Tap any cartoon demo for cues"
-        ExerciseCategory.FACE_NECK -> "Move gently · Tap any face demo for form cues"
-        else -> "Tap any cartoon demo for slow-mo & form cues"
+    val librarySubtitle = when {
+        plannedDay != null -> "${plannedDay.dayLabel} · ${plannedDay.intensityLabel} intensity · Tap demos for form cues"
+        category == ExerciseCategory.ABS_CORE -> "Upper · Lower · Obliques · Deep Core"
+        category == ExerciseCategory.STRETCHING -> "Hold calmly · Tap any demo for form cues"
+        category == ExerciseCategory.MOBILITY -> "Controlled range · Tap any demo for cues"
+        category == ExerciseCategory.NO_EQUIPMENT -> "Zero gear needed · Tap any demo for cues"
+        category == ExerciseCategory.FACE_NECK -> "Move gently · Tap any face demo for form cues"
+        else -> "Tap any demo for slow-mo & form cues"
     }
 
     val timerBannerPrefix = if (category == ExerciseCategory.STRETCHING) "NEXT HOLD IN" else "REST TIMER"
@@ -84,7 +99,7 @@ fun StrengthWorkoutScreen(
     ) {
         item {
             ForgeTopBar(
-                title = category.label,
+                title = plannedDay?.title ?: category.label,
                 subtitle = "Timer ${ForgeFormatters.formatDuration(elapsedSec.toLong())} · ${loggedSets.size} sets",
                 onBack = onBack,
                 actions = {
@@ -93,6 +108,21 @@ fun StrengthWorkoutScreen(
                     }
                 }
             )
+        }
+
+        if (category == ExerciseCategory.ABS_CORE || plannedDay?.includesDedicatedCore == true) {
+            item {
+                ForgeCard(containerColor = ForgeRedContainer.copy(alpha = 0.65f), borderColor = ForgeDarkRed, contentPadding = PaddingValues(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.Info, null, tint = ForgeWarningColor, modifier = Modifier.size(16.dp).padding(top = 1.dp))
+                        Text(
+                            text = TrainingCoachEngine.CORE_SPOT_REDUCTION_NOTE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeWhite.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+            }
         }
 
         if (restCountdown > 0) {
@@ -133,7 +163,7 @@ fun StrengthWorkoutScreen(
                     enabled = loggedSets.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val mode = category.mode
+                        val mode = plannedDay?.recommendedMode ?: category.mode
                         val cals = EnergyBalanceCalculator.estimateCardioCalories(mode, elapsedSec, profile.currentWeightKg)
                         val entities = loggedSets.mapIndexed { idx, s ->
                             StrengthSetEntity(
@@ -148,7 +178,7 @@ fun StrengthWorkoutScreen(
                         viewModel.saveWorkout(
                             WorkoutSessionEntity(
                                 mode = mode.key,
-                                title = "${category.label} Session",
+                                title = plannedDay?.title ?: "${category.label} Session",
                                 dateKey = ForgeFormatters.todayKey(),
                                 startTimeMs = System.currentTimeMillis() - elapsedSec * 1000L,
                                 durationSec = elapsedSec.coerceAtLeast(1),
@@ -158,17 +188,27 @@ fun StrengthWorkoutScreen(
                             ),
                             strengthSets = entities
                         )
+                        if (plannedDay != null) {
+                            viewModel.markPlanDayCompleted(plannedDay.dayIndex)
+                        }
                         onBack()
                     }
                 )
             }
         }
 
-        item { ForgeSectionHeader(title = "Exercise Library", subtitle = librarySubtitle) }
+        item { ForgeSectionHeader(title = if (plannedDay != null) "Guided Plan Exercises" else "Exercise Library", subtitle = librarySubtitle) }
 
-        items(library, key = { it.name }) { ex ->
+        items(library, key = { "${it.name}_${it.muscleGroup}" }) { ex ->
+            val meta = plannedMetaByName[ex.name]
+            val exUsesWeight = ex.category.usesWeight
             var repsText by remember(ex.name) { mutableStateOf(ex.defaultReps.toString()) }
-            var weightText by remember(ex.name) { mutableStateOf(if (usesWeight) "40" else "0") }
+            var weightText by remember(ex.name) {
+                mutableStateOf(
+                    meta?.suggestedWeightKg?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
+                        ?: if (exUsesWeight) "40" else "0"
+                )
+            }
             ForgeCard(contentPadding = PaddingValues(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -186,12 +226,23 @@ fun StrengthWorkoutScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = ForgeGrey
                         )
+                        if (meta != null) {
+                            Text(
+                                "Target: ${meta.sets} × ${meta.repsOrDuration} · ${meta.difficulty.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForgeRedBright
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            ForgeBadgePill("${loggedSets.count { it.exerciseName == ex.name }} SETS", ForgeRed)
+                            val doneSets = loggedSets.count { it.exerciseName == ex.name }
+                            ForgeBadgePill(
+                                if (meta != null) "$doneSets / ${meta.sets} SETS" else "$doneSets SETS",
+                                if (meta != null && doneSets >= meta.sets) ForgeSuccessColor else ForgeRed
+                            )
                             Text(
                                 text = "VIEW FORM",
                                 style = MaterialTheme.typography.labelSmall,
@@ -200,16 +251,28 @@ fun StrengthWorkoutScreen(
                         }
                     }
                 }
+                if (meta != null) {
+                    if (meta.overloadSuggestion != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Coach Overload: ${meta.overloadSuggestion}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ForgeWarningColor
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(meta.instructions, style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = repsText,
                         onValueChange = { repsText = it },
-                        label = { Text(category.unitLabel) },
+                        label = { Text(ex.category.unitLabel) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    if (usesWeight) {
+                    if (exUsesWeight) {
                         OutlinedTextField(
                             value = weightText,
                             onValueChange = { weightText = it },

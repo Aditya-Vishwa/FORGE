@@ -74,14 +74,22 @@ private fun resolveAnimType(name: String): ExerciseAnimType {
         "isometric neck" in n -> ExerciseAnimType.ISOMETRIC_NECK
         "world" in n && "greatest" in n -> ExerciseAnimType.WORLDS_GREATEST_STRETCH
         "jumping jack" in n -> ExerciseAnimType.JUMPING_JACK
+        "reverse crunch" in n -> ExerciseAnimType.LEG_RAISE
+        "hanging leg raise" in n -> ExerciseAnimType.LEG_RAISE
+        "flutter kick" in n -> ExerciseAnimType.LEG_RAISE
+        "toe touch" in n -> ExerciseAnimType.SIT_UP
         "sit-up" in n || "sit up" in n -> ExerciseAnimType.SIT_UP
+        "bicycle" in n -> ExerciseAnimType.BICYCLE_CRUNCH
+        "crunch" in n -> ExerciseAnimType.SIT_UP
         "leg raise" in n -> ExerciseAnimType.LEG_RAISE
         "high knee" in n -> ExerciseAnimType.HIGH_KNEES
         "glute bridge" in n -> ExerciseAnimType.GLUTE_BRIDGE
         "wall sit" in n -> ExerciseAnimType.WALL_SIT
         "russian twist" in n -> ExerciseAnimType.RUSSIAN_TWIST
-        "bicycle" in n -> ExerciseAnimType.BICYCLE_CRUNCH
         "superman" in n -> ExerciseAnimType.SUPERMAN
+        "dead bug" in n -> ExerciseAnimType.LEG_RAISE
+        "hollow" in n -> ExerciseAnimType.LEG_RAISE
+        "side plank" in n -> ExerciseAnimType.PLANK
         "hamstring" in n -> ExerciseAnimType.HAMSTRING_STRETCH
         "hip flexor" in n -> ExerciseAnimType.HIP_FLEXOR_STRETCH
         "quad" in n && "stretch" in n -> ExerciseAnimType.QUAD_STRETCH

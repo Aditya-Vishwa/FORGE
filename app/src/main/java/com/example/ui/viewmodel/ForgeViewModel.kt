@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 
 private const val TAG = "ForgeViewModel"
 
@@ -117,6 +118,74 @@ class ForgeViewModel(
 
     val localPrivacyOnly: StateFlow<Boolean> = repository.prefs.localPrivacyOnly
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val recentStrengthSets: StateFlow<List<StrengthSetEntity>> = repository.recentStrengthSets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val completedPlanDaysThisWeek: Flow<Set<Int>> = combine(
+        repository.prefs.trainingPlanWeekKey,
+        repository.prefs.completedPlanDaysCsv,
+        _currentDateKey
+    ) { savedWeek, csv, today ->
+        val currentWeek = ForgeFormatters.weekKeyForDate(today)
+        if (savedWeek != null && savedWeek != currentWeek) {
+            emptySet()
+        } else {
+            csv.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..6 }.toSet()
+        }
+    }
+
+    private val exerciseReplacementsFlow: Flow<Map<String, String>> =
+        repository.prefs.exerciseReplacementsJson.map { raw ->
+            runCatching {
+                val obj = JSONObject(raw)
+                val map = linkedMapOf<String, String>()
+                obj.keys().forEach { k -> map[k] = obj.optString(k, "") }
+                map.filterValues { it.isNotBlank() }
+            }.getOrDefault(emptyMap())
+        }
+
+    val trainingCoachConfig: StateFlow<TrainingCoachConfig> = combine(
+        repository.prefs.trainingExperience,
+        repository.prefs.trainingEquipment,
+        repository.prefs.trainingDaysPerWeek,
+        repository.prefs.trainingDurationMin,
+        combine(completedPlanDaysThisWeek, exerciseReplacementsFlow) { d, r -> d to r }
+    ) { expKey, eqKey, daysPerWeek, durationMin, (completed, replacements) ->
+        TrainingCoachConfig(
+            experience = ExperienceLevel.fromKey(expKey),
+            equipment = TrainingEquipment.fromKey(eqKey),
+            daysPerWeek = daysPerWeek,
+            durationMin = durationMin,
+            completedDays = completed,
+            exerciseReplacements = replacements
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrainingCoachConfig())
+
+    val weeklyTrainingPlan: StateFlow<WeeklyTrainingPlan> = combine(
+        profile,
+        trainingCoachConfig,
+        _currentDateKey,
+        recentStrengthSets
+    ) { p, cfg, dateKey, sets ->
+        val goal = FitnessGoal.fromKey(p.fitnessGoal)
+        val todayIdx = ForgeFormatters.dayOfWeekMondayIndex(dateKey)
+        TrainingCoachEngine.generateWeeklyPlan(
+            goal = goal,
+            config = cfg,
+            todayDayIndex = todayIdx,
+            recentStrengthSets = sets
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        TrainingCoachEngine.generateWeeklyPlan(
+            goal = FitnessGoal.FAT_LOSS,
+            config = TrainingCoachConfig(),
+            todayDayIndex = ForgeFormatters.dayOfWeekMondayIndex(ForgeFormatters.todayKey()),
+            recentStrengthSets = emptyList()
+        )
+    )
 
     val streaks: StateFlow<StreakSummary> = combine(
         allWorkouts, allMeals, allFasts, profile, _currentDateKey
@@ -214,7 +283,128 @@ class ForgeViewModel(
                 repository.refreshAchievements()
                 _snackbarMessage.value = "Welcome to Day $newDay!"
             }
+
+            // Reset weekly completed plan days when crossing into a new Monday week
+            val currentWeek = ForgeFormatters.weekKeyForDate(today)
+            val savedWeek = repository.prefs.trainingPlanWeekKey.first()
+            if (savedWeek != null && savedWeek != currentWeek) {
+                repository.prefs.setCompletedPlanDays(currentWeek, emptySet())
+            } else if (savedWeek == null) {
+                repository.prefs.setCompletedPlanDays(currentWeek, emptySet())
+            }
         }
+    }
+
+    fun updateTrainingCoachSetup(
+        goal: FitnessGoal,
+        experience: ExperienceLevel,
+        equipment: TrainingEquipment,
+        daysPerWeek: Int,
+        durationMin: Int
+    ) = viewModelScope.launch {
+        val currentProfile = repository.profile.first() ?: ForgeSeedData.defaultProfile
+        val splitLabel = TrainingCoachEngine.goalProfile(goal).recommendedSplit
+        if (currentProfile.fitnessGoal != goal.key || currentProfile.currentTrainingPlan != splitLabel) {
+            repository.saveProfile(
+                currentProfile.copy(
+                    fitnessGoal = goal.key,
+                    currentTrainingPlan = splitLabel,
+                    profileConfigured = true
+                )
+            )
+        }
+        repository.prefs.setTrainingCoachPreferences(
+            experienceKey = experience.key,
+            equipmentKey = equipment.key,
+            daysPerWeek = daysPerWeek,
+            durationMin = durationMin
+        )
+        _snackbarMessage.value = "Training plan updated for ${goal.label}"
+    }
+
+    fun applyFitnessGoalImmediately(goal: FitnessGoal) = viewModelScope.launch {
+        val currentProfile = repository.profile.first() ?: ForgeSeedData.defaultProfile
+        val splitLabel = TrainingCoachEngine.goalProfile(goal).recommendedSplit
+        if (currentProfile.fitnessGoal == goal.key && currentProfile.currentTrainingPlan == splitLabel) return@launch
+        repository.saveProfile(
+            currentProfile.copy(
+                fitnessGoal = goal.key,
+                currentTrainingPlan = splitLabel,
+                profileConfigured = true
+            )
+        )
+        _snackbarMessage.value = "Train plan switched to ${goal.label}"
+    }
+
+    fun applyActivityLevelImmediately(level: ActivityLevel) = viewModelScope.launch {
+        val currentProfile = repository.profile.first() ?: ForgeSeedData.defaultProfile
+        val suggestedDays = when (level) {
+            ActivityLevel.SEDENTARY, ActivityLevel.LIGHT -> 3
+            ActivityLevel.MODERATE -> 4
+            ActivityLevel.VERY_ACTIVE -> 5
+            ActivityLevel.ATHLETE -> 6
+        }
+        repository.saveProfile(
+            currentProfile.copy(
+                activityLevel = level.key,
+                profileConfigured = true
+            )
+        )
+        val exp = repository.prefs.trainingExperience.first()
+        val eq = repository.prefs.trainingEquipment.first()
+        val dur = repository.prefs.trainingDurationMin.first()
+        repository.prefs.setTrainingCoachPreferences(
+            experienceKey = exp,
+            equipmentKey = eq,
+            daysPerWeek = suggestedDays,
+            durationMin = dur
+        )
+        _snackbarMessage.value = "Activity saved · Weekly plan set to $suggestedDays days/wk"
+    }
+
+    fun togglePlanDayCompleted(dayIndex: Int) = viewModelScope.launch {
+        val weekKey = ForgeFormatters.weekKeyForDate(_currentDateKey.value)
+        val savedWeek = repository.prefs.trainingPlanWeekKey.first()
+        val current = if (savedWeek == weekKey) {
+            repository.prefs.completedPlanDaysCsv.first()
+                .split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableSet()
+        } else mutableSetOf()
+
+        val added = if (dayIndex in current) {
+            current.remove(dayIndex); false
+        } else {
+            current.add(dayIndex); true
+        }
+        repository.prefs.setCompletedPlanDays(weekKey, current)
+        _snackbarMessage.value = if (added) "Workout marked completed!" else "Workout marked remaining"
+    }
+
+    fun markPlanDayCompleted(dayIndex: Int) = viewModelScope.launch {
+        val weekKey = ForgeFormatters.weekKeyForDate(_currentDateKey.value)
+        val savedWeek = repository.prefs.trainingPlanWeekKey.first()
+        val current = if (savedWeek == weekKey) {
+            repository.prefs.completedPlanDaysCsv.first()
+                .split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableSet()
+        } else mutableSetOf()
+        if (current.add(dayIndex)) {
+            repository.prefs.setCompletedPlanDays(weekKey, current)
+        }
+    }
+
+    fun replacePlanExercise(exerciseId: String, newExerciseName: String) = viewModelScope.launch {
+        val raw = repository.prefs.exerciseReplacementsJson.first()
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        obj.put(exerciseId, newExerciseName)
+        repository.prefs.setExerciseReplacementsJson(obj.toString())
+        _snackbarMessage.value = "Swapped to $newExerciseName"
+    }
+
+    fun resetPlanExerciseReplacement(exerciseId: String) = viewModelScope.launch {
+        val raw = repository.prefs.exerciseReplacementsJson.first()
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        obj.remove(exerciseId)
+        repository.prefs.setExerciseReplacementsJson(obj.toString())
+        _snackbarMessage.value = "Restored original exercise"
     }
 
     fun clearSnackbar() {

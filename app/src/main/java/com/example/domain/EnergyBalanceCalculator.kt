@@ -177,6 +177,45 @@ object ForgeFormatters {
     }
 
     /**
+     * Returns an ISO-style year-week key (e.g. "2026-W53") anchored to Monday.
+     */
+    fun weekKeyForDate(dateKey: String): String {
+        val parsed = runCatching { dateKeyFmt().parse(dateKey) }.getOrNull() ?: Date()
+        val cal = Calendar.getInstance().apply {
+            firstDayOfWeek = Calendar.MONDAY
+            minimalDaysInFirstWeek = 4
+            time = parsed
+        }
+        val week = cal.get(Calendar.WEEK_OF_YEAR)
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH)
+        val adjustedYear = when {
+            month == Calendar.DECEMBER && week == 1 -> year + 1
+            month == Calendar.JANUARY && week >= 52 -> year - 1
+            else -> year
+        }
+        return String.format(Locale.US, "%04d-W%02d", adjustedYear, week)
+    }
+
+    /**
+     * Returns 0 for Monday .. 6 for Sunday for the given yyyy-MM-dd date key.
+     */
+    fun dayOfWeekMondayIndex(dateKey: String): Int {
+        val parsed = runCatching { dateKeyFmt().parse(dateKey) }.getOrNull() ?: Date()
+        val cal = Calendar.getInstance().apply { time = parsed }
+        return when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> 0
+            Calendar.TUESDAY -> 1
+            Calendar.WEDNESDAY -> 2
+            Calendar.THURSDAY -> 3
+            Calendar.FRIDAY -> 4
+            Calendar.SATURDAY -> 5
+            Calendar.SUNDAY -> 6
+            else -> 0
+        }
+    }
+
+    /**
      * Milliseconds until 00:00:01 local time on the next calendar day.
      */
     fun msUntilNextMidnight(): Long {

@@ -186,10 +186,20 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clickable { activityLevel = lvl },
+                            .clickable {
+                                activityLevel = lvl
+                                viewModel.applyActivityLevelImmediately(lvl)
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = activityLevel == lvl, onClick = { activityLevel = lvl }, colors = RadioButtonDefaults.colors(selectedColor = ForgeRed))
+                        RadioButton(
+                            selected = activityLevel == lvl,
+                            onClick = {
+                                activityLevel = lvl
+                                viewModel.applyActivityLevelImmediately(lvl)
+                            },
+                            colors = RadioButtonDefaults.colors(selectedColor = ForgeRed)
+                        )
                         Text(lvl.label, style = MaterialTheme.typography.bodyMedium, color = ForgeWhite)
                     }
                 }
@@ -200,12 +210,29 @@ fun ProfileScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable { goal = g },
+                            .heightIn(min = 52.dp)
+                            .clickable {
+                                goal = g
+                                viewModel.applyFitnessGoalImmediately(g)
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = goal == g, onClick = { goal = g }, colors = RadioButtonDefaults.colors(selectedColor = ForgeRed))
-                        Text(g.label, style = MaterialTheme.typography.bodyMedium, color = ForgeWhite)
+                        RadioButton(
+                            selected = goal == g,
+                            onClick = {
+                                goal = g
+                                viewModel.applyFitnessGoalImmediately(g)
+                            },
+                            colors = RadioButtonDefaults.colors(selectedColor = ForgeRed)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(g.label, style = MaterialTheme.typography.bodyMedium, color = ForgeWhite)
+                            Text(
+                                com.example.domain.TrainingCoachEngine.goalProfile(g).mainFocus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ForgeGrey
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -226,6 +253,7 @@ fun ProfileScreen(
                                 waistCm = (waistText.toDoubleOrNull() ?: profile.waistCm).coerceIn(40.0, 200.0),
                                 activityLevel = activityLevel.key,
                                 fitnessGoal = goal.key,
+                                currentTrainingPlan = com.example.domain.TrainingCoachEngine.goalProfile(goal).recommendedSplit,
                                 useMetric = useMetric,
                                 profileConfigured = true
                             )

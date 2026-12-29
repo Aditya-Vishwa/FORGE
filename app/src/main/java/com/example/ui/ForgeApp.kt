@@ -20,6 +20,7 @@ import com.example.data.local.CustomTrainingModeEntity
 import com.example.domain.AppScreen
 import com.example.domain.BottomTab
 import com.example.domain.ExerciseCategory
+import com.example.domain.PlannedWorkoutDay
 import com.example.domain.TrainingMode
 import com.example.ui.screens.*
 import com.example.ui.theme.*
@@ -31,6 +32,7 @@ fun ForgeApp(viewModel: ForgeViewModel) {
     var currentScreen by remember { mutableStateOf(AppScreen.MAIN_TABS) }
     var activeGpsMode by remember { mutableStateOf(TrainingMode.RUNNING) }
     var activeCustomMode by remember { mutableStateOf<CustomTrainingModeEntity?>(null) }
+    var activePlannedDay by remember { mutableStateOf<PlannedWorkoutDay?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -184,12 +186,42 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                                             currentScreen = AppScreen.GPS_WORKOUT
                                         },
                                         onOpenSkipping = { currentScreen = AppScreen.SKIPPING },
-                                        onOpenStrength = { currentScreen = AppScreen.STRENGTH },
-                                        onOpenCalisthenics = { currentScreen = AppScreen.CALISTHENICS },
-                                        onOpenNoEquipment = { currentScreen = AppScreen.NO_EQUIPMENT },
-                                        onOpenStretching = { currentScreen = AppScreen.STRETCHING },
-                                        onOpenMobility = { currentScreen = AppScreen.MOBILITY },
-                                        onOpenFaceNeck = { currentScreen = AppScreen.FACE_NECK },
+                                        onOpenStrength = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.STRENGTH
+                                        },
+                                        onOpenCalisthenics = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.CALISTHENICS
+                                        },
+                                        onOpenNoEquipment = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.NO_EQUIPMENT
+                                        },
+                                        onOpenAbsCore = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.ABS_CORE
+                                        },
+                                        onOpenStretching = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.STRETCHING
+                                        },
+                                        onOpenMobility = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.MOBILITY
+                                        },
+                                        onOpenFaceNeck = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.FACE_NECK
+                                        },
+                                        onOpenPlannedWorkout = { planned ->
+                                            activePlannedDay = planned
+                                            currentScreen = when (planned.focusTag) {
+                                                "ABS & CORE" -> AppScreen.ABS_CORE
+                                                "MOBILITY", "RECOVERY" -> AppScreen.MOBILITY
+                                                else -> if (planned.exercises.any { it.category.usesWeight }) AppScreen.STRENGTH else AppScreen.NO_EQUIPMENT
+                                            }
+                                        },
                                         onOpenCustomWorkout = { custom ->
                                             activeCustomMode = custom
                                             currentScreen = AppScreen.CUSTOM_WORKOUT
@@ -230,37 +262,50 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                             AppScreen.STRENGTH -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.STRENGTH,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.CALISTHENICS -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.CALISTHENICS,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.NO_EQUIPMENT -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.NO_EQUIPMENT,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
+                            )
+
+                            AppScreen.ABS_CORE -> StrengthWorkoutScreen(
+                                category = ExerciseCategory.ABS_CORE,
+                                viewModel = viewModel,
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.STRETCHING -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.STRETCHING,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.MOBILITY -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.MOBILITY,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.FACE_NECK -> StrengthWorkoutScreen(
                                 category = ExerciseCategory.FACE_NECK,
                                 viewModel = viewModel,
-                                onBack = { currentScreen = AppScreen.MAIN_TABS }
+                                onBack = { activePlannedDay = null; currentScreen = AppScreen.MAIN_TABS },
+                                plannedDay = activePlannedDay
                             )
 
                             AppScreen.FOOD_SCANNER -> FoodScannerScreen(

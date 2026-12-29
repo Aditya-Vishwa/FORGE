@@ -27,6 +27,13 @@ class ForgePreferences(private val context: Context) {
         val WATER_PRESET_2_ML = intPreferencesKey("water_preset_2_ml")
         val WATER_PRESET_3_ML = intPreferencesKey("water_preset_3_ml")
         val LAST_ACTIVE_DATE_KEY = stringPreferencesKey("last_active_date_key")
+        val TRAINING_EXPERIENCE = stringPreferencesKey("training_experience")
+        val TRAINING_EQUIPMENT = stringPreferencesKey("training_equipment")
+        val TRAINING_DAYS_PER_WEEK = intPreferencesKey("training_days_per_week")
+        val TRAINING_DURATION_MIN = intPreferencesKey("training_duration_min")
+        val TRAINING_PLAN_WEEK_KEY = stringPreferencesKey("training_plan_week_key")
+        val COMPLETED_PLAN_DAYS_CSV = stringPreferencesKey("completed_plan_days_csv")
+        val EXERCISE_REPLACEMENTS_JSON = stringPreferencesKey("exercise_replacements_json")
     }
 
     val voiceIntervalMeters: Flow<Int> = context.forgeDataStore.data.map {
@@ -73,6 +80,34 @@ class ForgePreferences(private val context: Context) {
         )
     }
 
+    val trainingExperience: Flow<String> = context.forgeDataStore.data.map {
+        it[Keys.TRAINING_EXPERIENCE] ?: "intermediate"
+    }
+
+    val trainingEquipment: Flow<String> = context.forgeDataStore.data.map {
+        it[Keys.TRAINING_EQUIPMENT] ?: "home"
+    }
+
+    val trainingDaysPerWeek: Flow<Int> = context.forgeDataStore.data.map {
+        it[Keys.TRAINING_DAYS_PER_WEEK] ?: 4
+    }
+
+    val trainingDurationMin: Flow<Int> = context.forgeDataStore.data.map {
+        it[Keys.TRAINING_DURATION_MIN] ?: 45
+    }
+
+    val trainingPlanWeekKey: Flow<String?> = context.forgeDataStore.data.map {
+        it[Keys.TRAINING_PLAN_WEEK_KEY]
+    }
+
+    val completedPlanDaysCsv: Flow<String> = context.forgeDataStore.data.map {
+        it[Keys.COMPLETED_PLAN_DAYS_CSV] ?: ""
+    }
+
+    val exerciseReplacementsJson: Flow<String> = context.forgeDataStore.data.map {
+        it[Keys.EXERCISE_REPLACEMENTS_JSON] ?: "{}"
+    }
+
     suspend fun setVoiceIntervalMeters(meters: Int) {
         context.forgeDataStore.edit { it[Keys.VOICE_ANNOUNCEMENT_INTERVAL_M] = meters }
     }
@@ -109,6 +144,33 @@ class ForgePreferences(private val context: Context) {
             it[Keys.WATER_PRESET_1_ML] = p1.coerceIn(50, 3000)
             it[Keys.WATER_PRESET_2_ML] = p2.coerceIn(50, 3000)
             it[Keys.WATER_PRESET_3_ML] = p3.coerceIn(50, 3000)
+        }
+    }
+
+    suspend fun setTrainingCoachPreferences(
+        experienceKey: String,
+        equipmentKey: String,
+        daysPerWeek: Int,
+        durationMin: Int
+    ) {
+        context.forgeDataStore.edit {
+            it[Keys.TRAINING_EXPERIENCE] = experienceKey
+            it[Keys.TRAINING_EQUIPMENT] = equipmentKey
+            it[Keys.TRAINING_DAYS_PER_WEEK] = daysPerWeek.coerceIn(3, 6)
+            it[Keys.TRAINING_DURATION_MIN] = durationMin.coerceIn(20, 90)
+        }
+    }
+
+    suspend fun setCompletedPlanDays(weekKey: String, days: Set<Int>) {
+        context.forgeDataStore.edit {
+            it[Keys.TRAINING_PLAN_WEEK_KEY] = weekKey
+            it[Keys.COMPLETED_PLAN_DAYS_CSV] = days.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun setExerciseReplacementsJson(json: String) {
+        context.forgeDataStore.edit {
+            it[Keys.EXERCISE_REPLACEMENTS_JSON] = json
         }
     }
 }
