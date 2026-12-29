@@ -68,14 +68,14 @@ import com.example.ui.theme.ForgeWhite
 private val AssetBackdropWhite = Color.White
 
 private enum class ExerciseAnimType {
-    PUSH_UP, SQUAT, BARBELL_SQUAT, PULL_UP, PLANK, SIDE_PLANK, LUNGE, BURPEE, DIP, MOUNTAIN_CLIMBER,
+    PUSH_UP, SQUAT, BARBELL_SQUAT, DEEP_SQUAT_HOLD, PULL_UP, PLANK, SIDE_PLANK, LUNGE, BURPEE, DIP, MOUNTAIN_CLIMBER,
     BENCH_PRESS, DEADLIFT, OVERHEAD_PRESS, RDL, INCLINE_PRESS, BENT_ROW, FACE_PULL,
     BICEP_CURL, TRICEP_PUSHDOWN,
     JUMPING_JACK, SIT_UP, CRUNCH, REVERSE_CRUNCH, TOE_TOUCH, DEAD_BUG, FLUTTER_KICK,
-    LEG_RAISE, HOLLOW_HOLD, HIGH_KNEES, GLUTE_BRIDGE, WALL_SIT, RUSSIAN_TWIST,
+    LEG_RAISE, HANGING_LEG_RAISE, HOLLOW_HOLD, HIGH_KNEES, GLUTE_BRIDGE, WALL_SIT, RUSSIAN_TWIST,
     SUPERMAN, BICYCLE_CRUNCH, BIRD_DOG,
     HAMSTRING_STRETCH, HIP_FLEXOR_STRETCH, QUAD_STRETCH, CHILDS_POSE, COBRA_STRETCH,
-    SHOULDER_STRETCH, CAT_COW, THORACIC_ROTATION, ARM_CIRCLES, HIP_90_90, ANKLE_ROCK,
+    SHOULDER_STRETCH, CHEST_OPENER, CAT_COW, THORACIC_ROTATION, ARM_CIRCLES, HIP_90_90, ANKLE_ROCK,
     WORLDS_GREATEST_STRETCH,
     CHEEK_LIFT, CHEEK_PUFF, BROW_LIFT, EYE_SQUEEZE, FISH_FACE,
     CHIN_LIFT, MEWING, VOWEL_STRETCH, JAW_JUT, TONGUE_PRESS,
@@ -117,6 +117,7 @@ private fun resolveAnimType(name: String): ExerciseAnimType {
         "flutter kick" in n -> ExerciseAnimType.FLUTTER_KICK
         "dead bug" in n -> ExerciseAnimType.DEAD_BUG
         "hollow" in n -> ExerciseAnimType.HOLLOW_HOLD
+        "hanging leg raise" in n -> ExerciseAnimType.HANGING_LEG_RAISE
         "leg raise" in n -> ExerciseAnimType.LEG_RAISE
         "high knee" in n -> ExerciseAnimType.HIGH_KNEES
         "glute bridge" in n -> ExerciseAnimType.GLUTE_BRIDGE
@@ -129,14 +130,14 @@ private fun resolveAnimType(name: String): ExerciseAnimType {
         "quad" in n && "stretch" in n -> ExerciseAnimType.QUAD_STRETCH
         "child" in n && "pose" in n -> ExerciseAnimType.CHILDS_POSE
         "cobra" in n -> ExerciseAnimType.COBRA_STRETCH
+        "chest opener" in n -> ExerciseAnimType.CHEST_OPENER
         "shoulder" in n && "stretch" in n -> ExerciseAnimType.SHOULDER_STRETCH
-        "chest opener" in n -> ExerciseAnimType.SHOULDER_STRETCH
         "cat-cow" in n || "cat cow" in n -> ExerciseAnimType.CAT_COW
         "thoracic" in n -> ExerciseAnimType.THORACIC_ROTATION
         "arm circle" in n -> ExerciseAnimType.ARM_CIRCLES
         "90/90" in n -> ExerciseAnimType.HIP_90_90
         "ankle" in n -> ExerciseAnimType.ANKLE_ROCK
-        "deep squat" in n -> ExerciseAnimType.SQUAT
+        "deep squat" in n -> ExerciseAnimType.DEEP_SQUAT_HOLD
         "push-up" in n || "push up" in n -> ExerciseAnimType.PUSH_UP
         "burpee" in n -> ExerciseAnimType.BURPEE
         "mountain climber" in n -> ExerciseAnimType.MOUNTAIN_CLIMBER
@@ -162,6 +163,7 @@ private fun resolveAnimType(name: String): ExerciseAnimType {
 private fun resolveVisualAsset(type: ExerciseAnimType): ExerciseVisualAsset = when (type) {
     ExerciseAnimType.PUSH_UP -> ExerciseVisualAsset(R.raw.anim_push_up, isGif = true)
     ExerciseAnimType.SQUAT, ExerciseAnimType.BARBELL_SQUAT -> ExerciseVisualAsset(R.raw.anim_squat, isGif = true)
+    ExerciseAnimType.DEEP_SQUAT_HOLD -> ExerciseVisualAsset(R.drawable.ex_deep_squat_hold, isGif = false)
     ExerciseAnimType.PULL_UP -> ExerciseVisualAsset(R.raw.anim_pull_up, isGif = true)
     ExerciseAnimType.PLANK -> ExerciseVisualAsset(R.raw.anim_plank, isGif = true)
     ExerciseAnimType.SIDE_PLANK -> ExerciseVisualAsset(R.drawable.ex_side_plank, isGif = false)
@@ -172,18 +174,22 @@ private fun resolveVisualAsset(type: ExerciseAnimType): ExerciseVisualAsset = wh
     ExerciseAnimType.BENCH_PRESS -> ExerciseVisualAsset(R.drawable.ex_bench_press, isGif = false)
     ExerciseAnimType.INCLINE_PRESS -> ExerciseVisualAsset(R.drawable.ex_incline_press, isGif = false)
     ExerciseAnimType.OVERHEAD_PRESS -> ExerciseVisualAsset(R.drawable.ex_overhead_press, isGif = false)
-    ExerciseAnimType.BENT_ROW, ExerciseAnimType.DEADLIFT, ExerciseAnimType.RDL -> ExerciseVisualAsset(R.raw.anim_bent_row, isGif = true)
+    ExerciseAnimType.DEADLIFT -> ExerciseVisualAsset(R.drawable.ex_deadlift, isGif = false)
+    ExerciseAnimType.RDL -> ExerciseVisualAsset(R.drawable.ex_rdl, isGif = false)
+    ExerciseAnimType.BENT_ROW -> ExerciseVisualAsset(R.raw.anim_bent_row, isGif = true)
     ExerciseAnimType.FACE_PULL -> ExerciseVisualAsset(R.drawable.ex_face_pull, isGif = false)
     ExerciseAnimType.BICEP_CURL -> ExerciseVisualAsset(R.drawable.ex_bicep_curl, isGif = false)
     ExerciseAnimType.TRICEP_PUSHDOWN -> ExerciseVisualAsset(R.drawable.ex_tricep_pushdown, isGif = false)
     ExerciseAnimType.JUMPING_JACK -> ExerciseVisualAsset(R.raw.anim_jumping_jack, isGif = true)
     ExerciseAnimType.SIT_UP -> ExerciseVisualAsset(R.raw.anim_sit_up, isGif = true)
     ExerciseAnimType.CRUNCH -> ExerciseVisualAsset(R.raw.anim_crunch, isGif = true)
-    ExerciseAnimType.REVERSE_CRUNCH -> ExerciseVisualAsset(R.raw.anim_reverse_crunch, isGif = true)
+    ExerciseAnimType.REVERSE_CRUNCH -> ExerciseVisualAsset(R.drawable.ex_reverse_crunch, isGif = false)
     ExerciseAnimType.TOE_TOUCH -> ExerciseVisualAsset(R.raw.anim_toe_touch, isGif = true)
     ExerciseAnimType.DEAD_BUG -> ExerciseVisualAsset(R.raw.anim_dead_bug, isGif = true)
     ExerciseAnimType.FLUTTER_KICK -> ExerciseVisualAsset(R.raw.anim_flutter_kick, isGif = true)
-    ExerciseAnimType.LEG_RAISE, ExerciseAnimType.HOLLOW_HOLD -> ExerciseVisualAsset(R.raw.anim_leg_raise, isGif = true)
+    ExerciseAnimType.LEG_RAISE -> ExerciseVisualAsset(R.raw.anim_leg_raise, isGif = true)
+    ExerciseAnimType.HANGING_LEG_RAISE -> ExerciseVisualAsset(R.drawable.ex_hanging_leg_raise, isGif = false)
+    ExerciseAnimType.HOLLOW_HOLD -> ExerciseVisualAsset(R.drawable.ex_hollow_hold, isGif = false)
     ExerciseAnimType.HIGH_KNEES -> ExerciseVisualAsset(R.raw.anim_high_knees, isGif = true)
     ExerciseAnimType.GLUTE_BRIDGE -> ExerciseVisualAsset(R.raw.anim_glute_bridge, isGif = true)
     ExerciseAnimType.WALL_SIT -> ExerciseVisualAsset(R.drawable.ex_wall_sit, isGif = false)
@@ -192,31 +198,33 @@ private fun resolveVisualAsset(type: ExerciseAnimType): ExerciseVisualAsset = wh
     ExerciseAnimType.BICYCLE_CRUNCH -> ExerciseVisualAsset(R.raw.anim_bicycle_crunch, isGif = true)
     ExerciseAnimType.BIRD_DOG -> ExerciseVisualAsset(R.raw.anim_bird_dog, isGif = true)
     ExerciseAnimType.HAMSTRING_STRETCH -> ExerciseVisualAsset(R.raw.anim_hamstring_stretch, isGif = true)
-    ExerciseAnimType.HIP_FLEXOR_STRETCH, ExerciseAnimType.HIP_90_90 -> ExerciseVisualAsset(R.drawable.ex_hip_flexor_stretch, isGif = false)
+    ExerciseAnimType.HIP_FLEXOR_STRETCH -> ExerciseVisualAsset(R.drawable.ex_hip_flexor_stretch, isGif = false)
+    ExerciseAnimType.HIP_90_90 -> ExerciseVisualAsset(R.drawable.ex_hip_90_90, isGif = false)
     ExerciseAnimType.QUAD_STRETCH -> ExerciseVisualAsset(R.drawable.ex_quad_stretch, isGif = false)
     ExerciseAnimType.CHILDS_POSE -> ExerciseVisualAsset(R.drawable.ex_childs_pose, isGif = false)
     ExerciseAnimType.COBRA_STRETCH -> ExerciseVisualAsset(R.drawable.ex_cobra_stretch, isGif = false)
     ExerciseAnimType.CAT_COW -> ExerciseVisualAsset(R.raw.anim_cat_cow, isGif = true)
-    ExerciseAnimType.THORACIC_ROTATION,
-    ExerciseAnimType.WORLDS_GREATEST_STRETCH,
-    ExerciseAnimType.ARM_CIRCLES,
-    ExerciseAnimType.SHOULDER_STRETCH -> ExerciseVisualAsset(R.raw.anim_windmill, isGif = true)
-    ExerciseAnimType.ANKLE_ROCK -> ExerciseVisualAsset(R.raw.anim_step_up, isGif = true)
-    ExerciseAnimType.CHEEK_LIFT,
-    ExerciseAnimType.CHEEK_PUFF,
-    ExerciseAnimType.BROW_LIFT,
-    ExerciseAnimType.EYE_SQUEEZE,
-    ExerciseAnimType.FISH_FACE -> ExerciseVisualAsset(R.drawable.ex_cheek_lift, isGif = false)
-    ExerciseAnimType.CHIN_LIFT,
-    ExerciseAnimType.MEWING,
-    ExerciseAnimType.VOWEL_STRETCH,
-    ExerciseAnimType.JAW_JUT,
-    ExerciseAnimType.TONGUE_PRESS -> ExerciseVisualAsset(R.drawable.ex_chin_lift, isGif = false)
-    ExerciseAnimType.CHIN_TUCK,
-    ExerciseAnimType.NECK_FLEXION,
-    ExerciseAnimType.ISOMETRIC_NECK -> ExerciseVisualAsset(R.drawable.ex_chin_tuck, isGif = false)
-    ExerciseAnimType.SIDE_NECK_TILT,
-    ExerciseAnimType.NECK_ROTATION -> ExerciseVisualAsset(R.drawable.ex_side_neck_tilt, isGif = false)
+    ExerciseAnimType.THORACIC_ROTATION -> ExerciseVisualAsset(R.drawable.ex_thoracic_rotation, isGif = false)
+    ExerciseAnimType.WORLDS_GREATEST_STRETCH -> ExerciseVisualAsset(R.drawable.ex_worlds_greatest_stretch, isGif = false)
+    ExerciseAnimType.ARM_CIRCLES -> ExerciseVisualAsset(R.drawable.ex_arm_circles, isGif = false)
+    ExerciseAnimType.SHOULDER_STRETCH -> ExerciseVisualAsset(R.drawable.ex_shoulder_stretch, isGif = false)
+    ExerciseAnimType.CHEST_OPENER -> ExerciseVisualAsset(R.drawable.ex_chest_opener, isGif = false)
+    ExerciseAnimType.ANKLE_ROCK -> ExerciseVisualAsset(R.drawable.ex_ankle_rock, isGif = false)
+    ExerciseAnimType.CHEEK_LIFT -> ExerciseVisualAsset(R.drawable.ex_cheek_lift, isGif = false)
+    ExerciseAnimType.CHEEK_PUFF -> ExerciseVisualAsset(R.drawable.ex_cheek_puff, isGif = false)
+    ExerciseAnimType.BROW_LIFT -> ExerciseVisualAsset(R.drawable.ex_brow_lift, isGif = false)
+    ExerciseAnimType.EYE_SQUEEZE -> ExerciseVisualAsset(R.drawable.ex_eye_squeeze, isGif = false)
+    ExerciseAnimType.FISH_FACE -> ExerciseVisualAsset(R.drawable.ex_fish_face, isGif = false)
+    ExerciseAnimType.CHIN_LIFT -> ExerciseVisualAsset(R.drawable.ex_chin_lift, isGif = false)
+    ExerciseAnimType.MEWING -> ExerciseVisualAsset(R.drawable.ex_mewing, isGif = false)
+    ExerciseAnimType.VOWEL_STRETCH -> ExerciseVisualAsset(R.drawable.ex_vowel_stretch, isGif = false)
+    ExerciseAnimType.JAW_JUT -> ExerciseVisualAsset(R.drawable.ex_jaw_jut, isGif = false)
+    ExerciseAnimType.TONGUE_PRESS -> ExerciseVisualAsset(R.drawable.ex_tongue_press, isGif = false)
+    ExerciseAnimType.CHIN_TUCK -> ExerciseVisualAsset(R.drawable.ex_chin_tuck, isGif = false)
+    ExerciseAnimType.NECK_FLEXION -> ExerciseVisualAsset(R.drawable.ex_neck_flexion, isGif = false)
+    ExerciseAnimType.ISOMETRIC_NECK -> ExerciseVisualAsset(R.drawable.ex_isometric_neck, isGif = false)
+    ExerciseAnimType.SIDE_NECK_TILT -> ExerciseVisualAsset(R.drawable.ex_side_neck_tilt, isGif = false)
+    ExerciseAnimType.NECK_ROTATION -> ExerciseVisualAsset(R.drawable.ex_neck_rotation, isGif = false)
     ExerciseAnimType.GENERIC -> ExerciseVisualAsset(R.raw.anim_lunge_touch, isGif = true)
 }
 
@@ -238,6 +246,11 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
         "Brace core first, then break simultaneously at hips and knees.",
         "Track knees over mid-foot while keeping chest proud.",
         "Reach parallel or below, then drive forcefully through whole foot."
+    )
+    ExerciseAnimType.DEEP_SQUAT_HOLD -> listOf(
+        "Set feet flat slightly wider than hips and sink deep between knees.",
+        "Keep chest upright and gently press elbows outward against inner knees.",
+        "Breathe slowly into your hips to build ankle and hip mobility."
     )
     ExerciseAnimType.PULL_UP -> listOf(
         "Start from a controlled dead hang with shoulders packed down.",
@@ -354,10 +367,20 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
         "Make small, brisk kicks a few inches above the floor.",
         "Keep legs long and breathe steadily throughout."
     )
-    ExerciseAnimType.LEG_RAISE, ExerciseAnimType.HOLLOW_HOLD -> listOf(
+    ExerciseAnimType.LEG_RAISE -> listOf(
         "Press your lower back gently into the floor throughout.",
         "Keep legs straight and lift smoothly to 90°.",
         "Lower heels near the floor without arching your spine."
+    )
+    ExerciseAnimType.HANGING_LEG_RAISE -> listOf(
+        "Hang actively from the bar with shoulders engaged down away from ears.",
+        "Curl pelvis upward as you lift straight legs toward parallel.",
+        "Lower legs smoothly with zero swinging momentum."
+    )
+    ExerciseAnimType.HOLLOW_HOLD -> listOf(
+        "Press your entire lower back firmly into the floor with zero gap.",
+        "Lift shoulders slightly and hover straight legs and overhead arms.",
+        "Breathe steadily while holding rigid tension across your deep core."
     )
     ExerciseAnimType.HIGH_KNEES -> listOf(
         "Drive knees above hip height rapidly with tall posture.",
@@ -423,6 +446,11 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
         "Keep the stretched shoulder relaxed down away from your ear.",
         "Pull smoothly across your chest until you feel a mild stretch.",
         "Breathe deeply — switch arms after the hold timer."
+    )
+    ExerciseAnimType.CHEST_OPENER -> listOf(
+        "Clasp hands gently behind your lower back with chest lifted tall.",
+        "Roll shoulders down and back to open the front of your chest.",
+        "Hold steady with relaxed breathing — avoid overarching low back."
     )
     ExerciseAnimType.CAT_COW -> listOf(
         "Exhale as you round your spine high and tuck your chin (Cat).",
@@ -537,12 +565,13 @@ fun getExerciseFormCues(name: String): List<String> = when (resolveAnimType(name
 }
 
 private fun phaseLabel(type: ExerciseAnimType, p: Float): String = when (type) {
-    ExerciseAnimType.PLANK, ExerciseAnimType.SIDE_PLANK, ExerciseAnimType.WALL_SIT, ExerciseAnimType.MEWING ->
+    ExerciseAnimType.PLANK, ExerciseAnimType.SIDE_PLANK, ExerciseAnimType.WALL_SIT,
+    ExerciseAnimType.HOLLOW_HOLD, ExerciseAnimType.DEEP_SQUAT_HOLD, ExerciseAnimType.MEWING ->
         if (p < 0.5f) "BRACE & BREATHE" else "HOLD POSTURE"
     ExerciseAnimType.HAMSTRING_STRETCH, ExerciseAnimType.HIP_FLEXOR_STRETCH,
     ExerciseAnimType.QUAD_STRETCH, ExerciseAnimType.CHILDS_POSE,
     ExerciseAnimType.COBRA_STRETCH, ExerciseAnimType.SHOULDER_STRETCH,
-    ExerciseAnimType.SIDE_NECK_TILT ->
+    ExerciseAnimType.CHEST_OPENER, ExerciseAnimType.SIDE_NECK_TILT ->
         if (p < 0.5f) "INHALE & RELAX" else "DEEPEN HOLD"
     ExerciseAnimType.CHEEK_PUFF -> if (p < 0.5f) "PUFF LEFT" else "PUFF RIGHT"
     ExerciseAnimType.VOWEL_STRETCH -> if (p < 0.5f) "SHAPE 'O'" else "SHAPE 'E'"
@@ -561,7 +590,7 @@ private fun phaseLabel(type: ExerciseAnimType, p: Float): String = when (type) {
         if (p < 0.5f) "LEFT SIDE" else "RIGHT SIDE"
     ExerciseAnimType.JUMPING_JACK -> if (p < 0.5f) "JUMP WIDE" else "SNAP IN"
     ExerciseAnimType.SIT_UP, ExerciseAnimType.CRUNCH, ExerciseAnimType.REVERSE_CRUNCH,
-    ExerciseAnimType.TOE_TOUCH, ExerciseAnimType.LEG_RAISE, ExerciseAnimType.HOLLOW_HOLD,
+    ExerciseAnimType.TOE_TOUCH, ExerciseAnimType.LEG_RAISE, ExerciseAnimType.HANGING_LEG_RAISE,
     ExerciseAnimType.GLUTE_BRIDGE, ExerciseAnimType.SUPERMAN ->
         if (p < 0.48f) "LIFT & SQUEEZE" else "CONTROL DOWN"
     ExerciseAnimType.BURPEE -> when {
