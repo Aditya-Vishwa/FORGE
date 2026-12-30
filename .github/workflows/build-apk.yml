@@ -37,11 +37,12 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Restore debug keystore
-        uses: actions/cache@v4
-        with:
-          path: debug.keystore
-          key: forge-debug-keystore-v1
+      - name: Restore debug keystore from repository
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64"
+          fi
 
       - name: Generate debug keystore if missing
         run: |

@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.os.Build
+import android.util.Log
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
@@ -30,10 +31,14 @@ class ForgeApplication : Application(), ImageLoaderFactory {
         container = AppContainer(this)
         appScope.launch {
             container.repository.ensureSeeded()
-            val prefs = container.repository.notificationPrefs.first()
-            ForgeAlarmScheduler.scheduleAll(this@ForgeApplication, prefs)
-            val tasks = container.repository.challengeTasks.first()
-            ForgeAlarmScheduler.scheduleAllTaskReminders(this@ForgeApplication, tasks)
+            try {
+                val prefs = container.repository.notificationPrefs.first()
+                ForgeAlarmScheduler.scheduleAll(this@ForgeApplication, prefs)
+                val tasks = container.repository.challengeTasks.first()
+                ForgeAlarmScheduler.scheduleAllTaskReminders(this@ForgeApplication, tasks)
+            } catch (e: Exception) {
+                Log.e("ForgeApplication", "Failed to schedule startup reminders", e)
+            }
         }
     }
 

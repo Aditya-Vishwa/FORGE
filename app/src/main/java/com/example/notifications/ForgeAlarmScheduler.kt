@@ -150,9 +150,14 @@ object ForgeAlarmScheduler {
             return "${fmt.format(Date(triggerAt))}"
         } catch (e: SecurityException) {
             Log.w(TAG, "Exact alarm denied, falling back to setAndAllowWhileIdle", e)
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            val fmt = SimpleDateFormat("EEE h:mm a", Locale.US)
-            return "${fmt.format(Date(triggerAt))}"
+            return try {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                val fmt = SimpleDateFormat("EEE h:mm a", Locale.US)
+                "${fmt.format(Date(triggerAt))}"
+            } catch (fallbackError: Exception) {
+                Log.w(TAG, "Fallback alarm scheduling failed for ${pref.key}", fallbackError)
+                null
+            }
         }
     }
 
@@ -275,9 +280,14 @@ object ForgeAlarmScheduler {
             return fmt.format(Date(triggerAt))
         } catch (e: SecurityException) {
             Log.w(TAG, "Exact alarm denied for task #${task.id}, using fallback", e)
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            val fmt = SimpleDateFormat("EEE h:mm a", Locale.US)
-            return fmt.format(Date(triggerAt))
+            return try {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                val fmt = SimpleDateFormat("EEE h:mm a", Locale.US)
+                fmt.format(Date(triggerAt))
+            } catch (fallbackError: Exception) {
+                Log.w(TAG, "Fallback alarm scheduling failed for task #${task.id}", fallbackError)
+                null
+            }
         }
     }
 

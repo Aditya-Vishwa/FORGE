@@ -51,45 +51,97 @@ class ForgeBugFixesTest {
     }
 
     @Test
-    fun `migration 1 to 2 adds missing columns idempotently`() {
-        val helper = FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(null)
-                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
-                    override fun onCreate(db: SupportSQLiteDatabase) {
-                        db.execSQL(
-                            "CREATE TABLE notification_prefs (`key` TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, enabled INTEGER NOT NULL, hour INTEGER NOT NULL, minute INTEGER NOT NULL)"
-                        )
-                        db.execSQL(
-                            "CREATE TABLE food_items (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL, servingDesc TEXT NOT NULL, calories INTEGER NOT NULL, proteinG REAL NOT NULL, carbsG REAL NOT NULL, fatG REAL NOT NULL, fibreG REAL NOT NULL, sugarG REAL NOT NULL, sodiumMg REAL NOT NULL, barcode TEXT NOT NULL, isCustom INTEGER NOT NULL, isSavedRecipe INTEGER NOT NULL)"
-                        )
-                        db.execSQL(
-                            "CREATE TABLE fasting_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, scheduleId TEXT NOT NULL, scheduleLabel TEXT NOT NULL, fastingHours INTEGER NOT NULL, startTimeMs INTEGER NOT NULL, targetEndTimeMs INTEGER NOT NULL, endTimeMs INTEGER, isCompleted INTEGER NOT NULL)"
-                        )
-                    }
-
-                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-                })
-                .build()
+    fun `migrations 1 2 and 3 to 4 add missing columns and drop removed tables idempotently`() {
+        val migrations = listOf(
+            1 to ForgeDatabase.MIGRATION_1_4,
+            2 to ForgeDatabase.MIGRATION_2_4,
+            3 to ForgeDatabase.MIGRATION_3_4
         )
-        helper.use { h ->
-            val supportDb = h.writableDatabase
-            // Running twice verifies idempotency
-            ForgeDatabase.MIGRATION_1_2.migrate(supportDb)
-            ForgeDatabase.MIGRATION_1_2.migrate(supportDb)
+        migrations.forEach { (startVersion, migration) ->
+            val helper = FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(null)
+                    .callback(object : SupportSQLiteOpenHelper.Callback(startVersion) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            db.execSQL(
+                                "CREATE TABLE user_profile (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL, age INTEGER NOT NULL, sex TEXT NOT NULL, heightCm REAL NOT NULL, currentWeightKg REAL NOT NULL, targetWeightKg REAL NOT NULL, waistCm REAL NOT NULL, activityLevel TEXT NOT NULL, fitnessGoal TEXT NOT NULL, useMetric INTEGER NOT NULL, dailyStepsTarget INTEGER NOT NULL, waterTargetMl INTEGER NOT NULL, currentTrainingPlan TEXT NOT NULL)"
+                            )
+                            db.execSQL(
+                                "CREATE TABLE notification_prefs (`key` TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, enabled INTEGER NOT NULL, hour INTEGER NOT NULL, minute INTEGER NOT NULL)"
+                            )
+                            db.execSQL(
+                                "CREATE TABLE food_items (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL, servingDesc TEXT NOT NULL, calories INTEGER NOT NULL, proteinG REAL NOT NULL, carbsG REAL NOT NULL, fatG REAL NOT NULL, fibreG REAL NOT NULL, sugarG REAL NOT NULL, sodiumMg REAL NOT NULL, barcode TEXT NOT NULL, isCustom INTEGER NOT NULL, isSavedRecipe INTEGER NOT NULL)"
+                            )
+                            db.execSQL(
+                                "CREATE TABLE fasting_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, scheduleId TEXT NOT NULL, scheduleLabel TEXT NOT NULL, fastingHours INTEGER NOT NULL, startTimeMs INTEGER NOT NULL, targetEndTimeMs INTEGER NOT NULL, endTimeMs INTEGER, isCompleted INTEGER NOT NULL)"
+                            )
+                            if (startVersion == 3) {
+                                listOf(
+                                    "nutrition_survey",
+                                    "meal_plan_days",
+                                    "meal_plan_items",
+                                    "shopping_list_items",
+                                    "favourite_meals",
+                                    "coach_messages",
+                                    "nutrition_plan_snapshots"
+                                ).forEach { tbl ->
+                                    db.execSQL("CREATE TABLE `$tbl` (id INTEGER PRIMARY KEY NOT NULL)")
+                                }
+                            }
+                        }
 
-            fun columnsOf(table: String): Set<String> {
-                val cols = mutableSetOf<String>()
-                supportDb.query("PRAGMA table_info(`$table`)").use { c ->
-                    val nameIdx = c.getColumnIndexOrThrow("name")
-                    while (c.moveToNext()) cols += c.getString(nameIdx)
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            helper.use { h ->
+                val supportDb = h.writableDatabase
+                // Running twice verifies idempotency
+                migration.migrate(supportDb)
+                migration.migrate(supportDb)
+
+                fun columnsOf(table: String): Set<String> {
+                    val cols = mutableSetOf<String>()
+                    supportDb.query("PRAGMA table_info(`$table`)").use { c ->
+                        val nameIdx = c.getColumnIndexOrThrow("name")
+                        while (c.moveToNext()) cols += c.getString(nameIdx)
+                    }
+                    return cols
                 }
-                return cols
-            }
 
-            assertTrue(columnsOf("notification_prefs").containsAll(listOf("daysMask", "vibrate", "soundEnabled", "highPriority")))
-            assertTrue(columnsOf("food_items").containsAll(listOf("cuisine", "dietTag", "sourceLabel")))
-            assertTrue(columnsOf("fasting_sessions").containsAll(listOf("zoneId", "status", "actualDurationMin", "earlyEndReason")))
+                assertTrue(
+                    "user_profile missing cols for v$startVersion",
+                    columnsOf("user_profile").containsAll(
+                        listOf(
+                            "stepLengthMeters",
+                            "stepCalibrated",
+                            "qualifiedDayRule",
+                            "allowRestDaysInStreak",
+                            "restDayOfWeek",
+                            "dashboardOrderCsv",
+                            "profileConfigured"
+                        )
+                    )
+                )
+                assertTrue(
+                    "notification_prefs missing cols for v$startVersion",
+                    columnsOf("notification_prefs").containsAll(listOf("daysMask", "vibrate", "soundEnabled", "highPriority"))
+                )
+                assertTrue(
+                    "food_items missing cols for v$startVersion",
+                    columnsOf("food_items").containsAll(listOf("cuisine", "dietTag", "sourceLabel"))
+                )
+                assertTrue(
+                    "fasting_sessions missing cols for v$startVersion",
+                    columnsOf("fasting_sessions").containsAll(listOf("zoneId", "status", "actualDurationMin", "earlyEndReason"))
+                )
+
+                val remainingTables = mutableSetOf<String>()
+                supportDb.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { c ->
+                    while (c.moveToNext()) remainingTables += c.getString(0)
+                }
+                assertTrue(remainingTables.none { it == "nutrition_survey" || it == "meal_plan_days" || it == "coach_messages" })
+            }
         }
     }
 
