@@ -46,6 +46,24 @@ fun ProfileScreen(
     val notifications by viewModel.notificationPrefs.collectAsStateWithLifecycle()
     val localPrivacyOnly by viewModel.localPrivacyOnly.collectAsStateWithLifecycle()
     val exportJson by viewModel.exportJson.collectAsStateWithLifecycle()
+    val pendingImportBackup by viewModel.pendingImportBackup.collectAsStateWithLifecycle()
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = exportJson
+        if (uri != null && json != null) {
+            viewModel.saveExportToUri(context, uri, json)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.loadBackupFromUri(context, uri)
+        }
+    }
 
     var name by remember(profile.name) { mutableStateOf(profile.name) }
     var ageText by remember(profile.age) { mutableStateOf(profile.age.toString()) }
@@ -460,13 +478,22 @@ fun ProfileScreen(
 
         item {
             ForgeCard(modifier = Modifier.fillMaxWidth()) {
-                ForgeSectionHeader(title = "Data Export & Reset")
+                ForgeSectionHeader(title = "Data Backup & Reset")
                 Spacer(Modifier.height(10.dp))
                 ForgePrimaryButton(
                     text = "Export Backup (JSON)",
                     icon = Icons.Default.Download,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("export_backup_button"),
                     onClick = { viewModel.generateExportBackup() }
+                )
+                Spacer(Modifier.height(10.dp))
+                ForgeOutlinedButton(
+                    text = "Import Backup (JSON)",
+                    icon = Icons.Default.Upload,
+                    modifier = Modifier.fillMaxWidth().testTag("import_backup_button"),
+                    onClick = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
                 )
                 Spacer(Modifier.height(10.dp))
                 ForgeOutlinedButton(
@@ -474,7 +501,7 @@ fun ProfileScreen(
                     icon = Icons.Default.DeleteForever,
                     borderColor = ForgeRed,
                     contentColor = ForgeRedBright,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("reset_progress_button"),
                     onClick = { showResetConfirm = true }
                 )
             }
@@ -488,28 +515,70 @@ fun ProfileScreen(
             title = { Text("FORGE BACKUP JSON", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
             text = {
                 Text(
-                    text = json.take(1200) + if (json.length > 1200) "\n..." else "",
+                    text = "Save as a .json file so you can restore it anytime later.\n\n" +
+                        json.take(1000) + if (json.length > 1000) "\n..." else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = ForgeGrey
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_SUBJECT, "FORGE Backup ${ForgeFormatters.todayKey()}")
-                        putExtra(Intent.EXTRA_TEXT, json)
-                    }
-                    runCatching {
-                        context.startActivity(Intent.createChooser(share, "Share FORGE Backup"))
-                    }.onFailure {
-                        viewModel.postMessage("No app available to share backup file.")
-                    }
-                    viewModel.clearExportPreview()
-                }) { Text("SHARE", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "FORGE Backup ${ForgeFormatters.todayKey()}")
+                            putExtra(Intent.EXTRA_TEXT, json)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(share, "Share FORGE Backup"))
+                        }.onFailure {
+                            viewModel.postMessage("No app available to share backup file.")
+                        }
+                        viewModel.clearExportPreview()
+                    }) { Text("SHARE", color = ForgeGrey, style = MaterialTheme.typography.labelLarge) }
+                    TextButton(onClick = {
+                        saveBackupLauncher.launch("forge-backup-${ForgeFormatters.todayKey()}.json")
+                    }) { Text("SAVE FILE", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.clearExportPreview() }) { Text("CLOSE", color = ForgeGrey) }
+            }
+        )
+    }
+
+    pendingImportBackup?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearPendingImport() },
+            containerColor = ForgeCharcoal,
+            title = { Text("RESTORE BACKUP?", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite) },
+            text = {
+                val summary = buildString {
+                    appendLine("Backup version: v${preview.backupVersion}")
+                    appendLine("Profile: ${if (preview.hasProfile) "Included" else "Not included"}")
+                    appendLine("Workouts: ${preview.workoutCount}")
+                    appendLine("Meals: ${preview.mealCount}")
+                    appendLine("Body measurements: ${preview.measurementCount}")
+                    if (preview.backupVersion >= 2) {
+                        appendLine("Water entries: ${preview.waterCount}")
+                        appendLine("Fasting sessions: ${preview.fastingCount}")
+                        appendLine("Diet plans: ${preview.dietPlanCount}")
+                        appendLine("Custom foods: ${preview.customFoodCount}")
+                        appendLine("Challenge tasks: ${preview.taskCount}")
+                    }
+                    appendLine()
+                    append("Matching sections currently on this device will be replaced.")
+                }
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.confirmBackupImport(context) },
+                    modifier = Modifier.testTag("confirm_restore_backup_button")
+                ) { Text("RESTORE", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.clearPendingImport() }) { Text("CANCEL", color = ForgeGrey) }
             }
         )
     }

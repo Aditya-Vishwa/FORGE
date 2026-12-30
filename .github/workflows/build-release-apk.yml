@@ -77,11 +77,17 @@ jobs:
           keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null
           echo "Release keystore verified (alias: upload)."
 
-      - name: Verify google-services.json
+      - name: Restore or verify google-services.json
         if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          if [ ! -s app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          fi
           if [ ! -s app/google-services.json ]; then
-            echo "::error::Missing app/google-services.json! Commit it to app/google-services.json before building the Release APK."
+            echo "::error::Missing app/google-services.json! Either commit it at app/google-services.json or add the GOOGLE_SERVICES_JSON repository secret."
             exit 1
           fi
           if ! grep -q "com.aistudio.forgefit.kxrzvm" app/google-services.json; then

@@ -2,12 +2,14 @@ package com.example.ui.viewmodel
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.FoodScanAiService
 import com.example.data.local.*
+import com.example.data.repository.BackupPreview
 import com.example.data.repository.ForgeRepository
 import com.example.data.repository.StreakSummary
 import com.example.domain.*
@@ -15,6 +17,7 @@ import com.example.notifications.ForgeAlarmScheduler
 import com.example.notifications.ForgeNotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -24,6 +27,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private const val TAG = "ForgeViewModel"
@@ -230,6 +234,9 @@ class ForgeViewModel(
 
     private val _exportJson = MutableStateFlow<String?>(null)
     val exportJson: StateFlow<String?> = _exportJson.asStateFlow()
+
+    private val _pendingImportBackup = MutableStateFlow<BackupPreview?>(null)
+    val pendingImportBackup: StateFlow<BackupPreview?> = _pendingImportBackup.asStateFlow()
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -716,6 +723,65 @@ class ForgeViewModel(
 
     fun clearExportPreview() {
         _exportJson.value = null
+    }
+
+    fun saveExportToUri(context: Context, uri: Uri, json: String) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                    stream.flush()
+                } ?: error("Could not open destination file.")
+            }
+        }
+        result.onSuccess {
+            _snackbarMessage.value = "Backup saved to file"
+            _exportJson.value = null
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to save backup file", err)
+            _snackbarMessage.value = err.message ?: "Failed to save backup file."
+        }
+    }
+
+    fun loadBackupFromUri(context: Context, uri: Uri) = viewModelScope.launch {
+        val rawResult = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    reader.readText()
+                } ?: error("Could not read selected file.")
+            }
+        }
+        val raw = rawResult.getOrElse { err ->
+            Log.w(TAG, "Failed to read backup file", err)
+            _snackbarMessage.value = err.message ?: "Failed to read selected file."
+            return@launch
+        }
+        repository.previewBackupImport(raw)
+            .onSuccess { preview -> _pendingImportBackup.value = preview }
+            .onFailure { err -> _snackbarMessage.value = err.message ?: "Invalid FORGE backup file." }
+    }
+
+    fun confirmBackupImport(context: Context) = viewModelScope.launch {
+        val pending = _pendingImportBackup.value ?: return@launch
+        _pendingImportBackup.value = null
+        repository.importBackupJson(pending.rawJson)
+            .onSuccess { preview ->
+                runCatching {
+                    val notifPrefs = repository.notificationPrefs.first()
+                    ForgeAlarmScheduler.scheduleAll(context, notifPrefs)
+                    val tasks = repository.challengeTasks.first()
+                    ForgeAlarmScheduler.scheduleAllTaskReminders(context, tasks)
+                }
+                _snackbarMessage.value = "Restored ${preview.workoutCount} workouts, ${preview.mealCount} meals, and profile"
+            }
+            .onFailure { err ->
+                Log.w(TAG, "Failed to restore backup", err)
+                _snackbarMessage.value = err.message ?: "Failed to restore backup."
+            }
+    }
+
+    fun clearPendingImport() {
+        _pendingImportBackup.value = null
     }
 
     fun resetAllProgress() = viewModelScope.launch {

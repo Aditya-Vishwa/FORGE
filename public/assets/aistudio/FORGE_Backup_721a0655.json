@@ -1,0 +1,17 @@
+{
+  "app": "FORGE",
+  "exportedAtMs": 1798625394727,
+  "profile": {
+    "name": "Aadi",
+    "age": 23,
+    "sex": "Male",
+    "heightCm": 175,
+    "currentWeightKg": 94,
+    "targetWeightKg": 70,
+    "waistCm": 97,
+    "stepLengthMeters": 0.76
+  },
+  "workouts": [],
+  "meals": [],
+  "bodyMeasurements": []
+}

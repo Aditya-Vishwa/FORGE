@@ -49,6 +49,9 @@ interface ForgeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMeal(meal: MealLogEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMeals(meals: List<MealLogEntity>)
+
     @Delete
     suspend fun deleteMeal(meal: MealLogEntity)
 
@@ -59,8 +62,14 @@ interface ForgeDao {
     @Query("SELECT * FROM water_logs WHERE dateKey = :dateKey ORDER BY timestampMs DESC, id DESC")
     fun observeWaterLogsForDate(dateKey: String): Flow<List<WaterLogEntity>>
 
+    @Query("SELECT * FROM water_logs ORDER BY timestampMs DESC, id DESC")
+    fun observeAllWaterLogs(): Flow<List<WaterLogEntity>>
+
     @Insert
     suspend fun insertWaterLog(log: WaterLogEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWaterLogs(logs: List<WaterLogEntity>)
 
     @Delete
     suspend fun deleteWaterLog(log: WaterLogEntity)
@@ -83,6 +92,9 @@ interface ForgeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFast(session: FastingSessionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFasts(sessions: List<FastingSessionEntity>)
 
     @Update
     suspend fun updateFast(session: FastingSessionEntity)
@@ -129,6 +141,9 @@ interface ForgeDao {
     @Query("SELECT * FROM strength_sets ORDER BY timestampMs DESC LIMIT 200")
     fun observeRecentStrengthSets(): Flow<List<StrengthSetEntity>>
 
+    @Query("SELECT * FROM strength_sets ORDER BY timestampMs ASC, setNumber ASC")
+    fun observeAllStrengthSets(): Flow<List<StrengthSetEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStrengthSets(sets: List<StrengthSetEntity>)
 
@@ -174,6 +189,9 @@ interface ForgeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBodyMeasurement(entry: BodyMeasurementEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBodyMeasurements(entries: List<BodyMeasurementEntity>)
+
     // Achievements
     @Query("SELECT * FROM achievements ORDER BY unlockedAtMs DESC, targetValue ASC")
     fun observeAchievements(): Flow<List<AchievementEntity>>
@@ -207,6 +225,11 @@ interface ForgeDao {
     @Query("DELETE FROM workout_sessions") suspend fun clearWorkouts()
     @Query("DELETE FROM strength_sets") suspend fun clearStrengthSets()
     @Query("DELETE FROM body_measurements") suspend fun clearMeasurements()
+    @Query("DELETE FROM diet_plans") suspend fun clearDietPlans()
+    @Query("DELETE FROM custom_training_modes") suspend fun clearCustomModes()
+    @Query("DELETE FROM daily_challenge_tasks") suspend fun clearChallengeTasks()
+    @Query("DELETE FROM food_items WHERE isCustom = 1 OR isSavedRecipe = 1") suspend fun clearCustomFoods()
+    @Query("DELETE FROM notification_prefs") suspend fun clearNotificationPrefs()
     @Query("UPDATE daily_challenge_tasks SET isCompleted = 0, completedDateKey = NULL") suspend fun resetTasks()
     @Query("UPDATE achievements SET currentValue = 0, unlockedAtMs = NULL") suspend fun resetAchievements()
 }

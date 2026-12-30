@@ -236,4 +236,79 @@ class ForgeBugFixesTest {
         val key = ForgeFormatters.dateKeyForTime(System.currentTimeMillis())
         assertTrue(Regex("\\d{4}-\\d{2}-\\d{2}").matches(key))
     }
+
+    @Test
+    fun `backup export and import round-trips all sections and remaps strength sets`() = runBlocking {
+        val today = ForgeFormatters.todayKey()
+        repo.saveProfile(UserProfileEntity(name = "Alex", age = 29, currentWeightKg = 81.5))
+        val wId = repo.saveWorkout(
+            WorkoutSessionEntity(
+                mode = "strength",
+                title = "Push Day",
+                dateKey = today,
+                startTimeMs = 1_700_000_000_000L,
+                durationSec = 2400,
+                caloriesBurned = 320
+            ),
+            listOf(
+                StrengthSetEntity(
+                    workoutId = 0,
+                    exerciseName = "Incline Press",
+                    setNumber = 1,
+                    reps = 10,
+                    weightKg = 50.0,
+                    restSec = 90
+                )
+            )
+        ).toInt()
+        repo.addWater(500, today)
+        repo.startFast("16:8", "16:8", 16)
+        repo.saveBodyMeasurement(81.5, 83.0)
+
+        val backup = repo.exportBackupJson()
+        repo.resetAllProgress()
+        repo.saveProfile(UserProfileEntity(name = "Reset", age = 20, currentWeightKg = 60.0))
+
+        val preview = repo.previewBackupImport(backup).getOrThrow()
+        assertEquals(2, preview.backupVersion)
+        assertEquals(1, preview.workoutCount)
+        assertEquals(1, preview.waterCount)
+        assertEquals(1, preview.fastingCount)
+
+        val imported = repo.importBackupJson(backup).getOrThrow()
+        assertEquals(1, imported.workoutCount)
+        assertEquals("Alex", db.forgeDao().getProfileOnce()?.name)
+        assertEquals(500, db.forgeDao().observeWaterTotalForDate(today).first())
+        val restoredWorkouts = db.forgeDao().observeAllWorkouts().first()
+        assertEquals(1, restoredWorkouts.size)
+        val restoredSets = db.forgeDao().observeSetsForWorkout(restoredWorkouts.first().id).first()
+        assertEquals(1, restoredSets.size)
+        assertEquals("Incline Press", restoredSets.first().exerciseName)
+        assertTrue(wId > 0)
+    }
+
+    @Test
+    fun `backup import supports legacy v1 JSON and rejects invalid files`() = runBlocking {
+        val today = ForgeFormatters.todayKey()
+        repo.addWater(350, today)
+        val v1Json = """
+            {
+              "app": "FORGE",
+              "exportedAtMs": 1700000000000,
+              "profile": { "name": "Legacy", "age": 31, "sex": "Male", "heightCm": 180.0, "currentWeightKg": 79.0, "targetWeightKg": 75.0, "waistCm": 82.0 },
+              "workouts": [{ "mode": "running", "title": "5K", "dateKey": "$today", "durationSec": 1500, "distanceMeters": 5000.0, "caloriesBurned": 380 }],
+              "meals": [],
+              "bodyMeasurements": []
+            }
+        """.trimIndent()
+
+        val result = repo.importBackupJson(v1Json)
+        assertTrue(result.isSuccess)
+        assertEquals("Legacy", db.forgeDao().getProfileOnce()?.name)
+        // Water was not in v1 backup, so existing water log must be preserved
+        assertEquals(350, db.forgeDao().observeWaterTotalForDate(today).first())
+
+        assertTrue(repo.previewBackupImport("""{"app":"OTHER"}""").isFailure)
+        assertTrue(repo.previewBackupImport("not json").isFailure)
+    }
 }

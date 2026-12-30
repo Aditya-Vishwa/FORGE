@@ -8,10 +8,11 @@ nutrition logging, fasting plans, progress monitoring, and daily habit
 streaks into one black-and-red interface.
 
 > **Project status:** Both debug and signed release APK workflows are
-> configured in GitHub Actions. Local Room storage (schema v4) includes
-> automatic, data-preserving migrations from earlier v1, v2, and v3
-> builds. Individual features—especially Firebase-powered food scanning
-> and device-dependent tracking—still need testing on real devices.
+> configured in GitHub Actions, and Firebase AI food scanning has been
+> verified on a real device using a signed release APK. Local Room
+> storage (schema v4) includes automatic, data-preserving migrations
+> from earlier v1, v2, and v3 builds, plus full JSON backup export and
+> restore.
 
 ## Features
 
@@ -67,6 +68,12 @@ correctly configured Firebase project and enabled AI service.
 -   Achievements and progress indicators.
 -   Workout and nutrition history.
 -   Editable profile and training preferences.
+-   **Backup & restore (JSON):** Export a full v2 `.json` backup (via
+    **SAVE FILE** or **SHARE**) covering profile, workouts, strength
+    sets, meals, water logs, fasting sessions, body measurements, diet
+    plans, custom foods, custom modes, tasks, achievements, and
+    reminders; import it back with **Import Backup (JSON)** (supports
+    legacy v1 backups too, preserving unmentioned sections).
 
 ## Tech stack
 
@@ -152,11 +159,16 @@ The repository includes two workflows under `.github/workflows/`:
 -   **`build-release-apk.yml` (`Build FORGE Release APK`)**: Builds a
     signed release APK on pushes to `main` (skipped with a warning until
     secrets are set) and manual runs (fails with a clear list of missing
-    secrets). It runs `:app:assembleRelease` with
-    `--no-configuration-cache`, `-Dorg.gradle.workers.max=2`, and
+    secrets). It restores `app/google-services.json` from the optional
+    `GOOGLE_SERVICES_JSON` secret when the file is missing, verifies
+    both `com.aistudio.forgefit.kxrzvm` and a non-empty
+    `recaptcha_site_key` in
+    `app/src/main/res/values/firebase_applet_config.xml`, then runs
+    `:app:assembleRelease` with `--no-configuration-cache`,
+    `-Dorg.gradle.workers.max=2`, and
     `-x lintVitalRelease -x lintVitalReportRelease -x lintVitalAnalyzeRelease`
     to avoid Maven Central rate limits (`429`) and Gradle
-    configuration-cache errors, then uploads `FORGE-release-APK`.
+    configuration-cache errors, and uploads `FORGE-release-APK`.
 
 ### Release signing setup (one time)
 
@@ -191,6 +203,9 @@ The repository includes two workflows under `.github/workflows/`:
     -   `STORE_PASSWORD` — your keystore password
     -   `KEY_PASSWORD` — your key password (same as store password if
         matched)
+    -   `GOOGLE_SERVICES_JSON` *(recommended)* — full contents of
+        `app/google-services.json` so CI automatically restores it even
+        when platform GitHub Sync omits or deletes the file on push
 
 The workflow decodes the keystore only for the duration of the build and
 deletes it automatically afterward (`if: always()`). Artifacts are
@@ -227,13 +242,21 @@ for this Android application.
 7.  Configure **Firebase App Check**:
     -   **Release builds** automatically use `RecaptchaAppCheckProviderFactory`
         with the `recaptcha_site_key` resource in
-        `app/src/main/res/values/firebase_applet_config.xml` (no manual
-        debug token needed on user phones).
+        `app/src/main/res/values/firebase_applet_config.xml` (works on
+        sideloaded Release APKs with no manual debug token). Create the
+        Android reCAPTCHA Enterprise key inside the **same** Google
+        Cloud / Firebase project as `app/google-services.json`—mixing a
+        `google-services.json` and `recaptcha_site_key` from different
+        projects causes `"Firebase App Check token is invalid."`
     -   **Debug builds** on physical phones generate a random debug
         secret on launch. To fix `"Firebase App Check token is invalid"`
         on a debug APK, copy the UUID from
         `adb logcat -s DebugAppCheckProvider` and add it under
         **Build → App Check → Apps → `com.aistudio.forgefit.kxrzvm` → ⋮ → Manage debug tokens**.
+
+When an App Check error occurs during a food scan, the error card
+displays a brief non-sensitive `[AppCheck: ...]` diagnostic line to help
+identify missing keys or token-fetch failures.
 
 `app/google-services.json` is needed at build time and contains public
 client identifiers (project ID, app ID, and Android client API key), not
@@ -263,7 +286,7 @@ FORGE/
 ├── app/
 │   ├── src/main/
 │   │   ├── java/com/example/
-│   │   │   ├── data/          # Local data and repositories
+│   │   │   ├── data/          # Local data, repositories, backup codec
 │   │   │   ├── di/            # App dependency container
 │   │   │   ├── domain/        # Models and calculations
 │   │   │   ├── notifications/ # Reminders and notification helpers
@@ -299,6 +322,8 @@ physical devices.
 -   [ ] Habit checkboxes, streaks, and achievements persist.
 -   [ ] Notifications behave correctly with Android permission and
     battery restrictions.
+-   [ ] JSON backup export (save/share) and import restore all sections
+    and preserve unmentioned data from legacy v1 backups.
 
 ## Limitations and accuracy
 

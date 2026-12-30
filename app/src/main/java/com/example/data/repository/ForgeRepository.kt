@@ -4,8 +4,6 @@ import com.example.data.local.*
 import com.example.domain.ForgeFormatters
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Calendar
 
 data class StreakSummary(
@@ -359,60 +357,120 @@ class ForgeRepository(
     suspend fun exportBackupJson(): String {
         val profile = dao.getProfileOnce()
         val workouts = dao.observeAllWorkouts().first()
+        val strengthSets = dao.observeAllStrengthSets().first()
         val meals = dao.observeAllMeals().first()
+        val waterLogs = dao.observeAllWaterLogs().first()
+        val fasts = dao.observeAllFasts().first()
         val measurements = dao.observeBodyMeasurements().first()
-        val root = JSONObject()
-        root.put("app", "FORGE")
-        root.put("exportedAtMs", System.currentTimeMillis())
-        root.put("profile", JSONObject().apply {
-            put("name", profile?.name ?: "")
-            put("age", profile?.age ?: 0)
-            put("sex", profile?.sex ?: "")
-            put("heightCm", profile?.heightCm ?: 0.0)
-            put("currentWeightKg", profile?.currentWeightKg ?: 0.0)
-            put("targetWeightKg", profile?.targetWeightKg ?: 0.0)
-            put("waistCm", profile?.waistCm ?: 0.0)
-            put("stepLengthMeters", profile?.stepLengthMeters ?: 0.76)
-        })
-        val wArr = JSONArray()
-        workouts.forEach { w ->
-            wArr.put(JSONObject().apply {
-                put("mode", w.mode)
-                put("title", w.title)
-                put("dateKey", w.dateKey)
-                put("durationSec", w.durationSec)
-                put("distanceMeters", w.distanceMeters)
-                put("caloriesBurned", w.caloriesBurned)
-                put("steps", w.steps)
-                put("jumps", w.jumps)
-            })
-        }
-        root.put("workouts", wArr)
+        val dietPlans = dao.observeDietPlans().first()
+        val customFoods = dao.observeAllFoods().first().filter { it.isCustom || it.isSavedRecipe }
+        val customModes = dao.observeCustomModes().first()
+        val challengeTasks = dao.observeAllChallengeTasks().first()
+        val achievements = dao.observeAchievements().first()
+        val notificationPrefs = dao.observeNotificationPrefs().first()
+        return ForgeBackupCodec.encode(
+            profile = profile,
+            workouts = workouts,
+            strengthSets = strengthSets,
+            meals = meals,
+            waterLogs = waterLogs,
+            fasts = fasts,
+            measurements = measurements,
+            dietPlans = dietPlans,
+            customFoods = customFoods,
+            customModes = customModes,
+            challengeTasks = challengeTasks,
+            achievements = achievements,
+            notificationPrefs = notificationPrefs
+        )
+    }
 
-        val mArr = JSONArray()
-        meals.forEach { m ->
-            mArr.put(JSONObject().apply {
-                put("dateKey", m.dateKey)
-                put("mealType", m.mealType)
-                put("foodName", m.foodName)
-                put("calories", m.calories)
-                put("proteinG", m.proteinG)
-                put("carbsG", m.carbsG)
-                put("fatG", m.fatG)
-            })
-        }
-        root.put("meals", mArr)
+    suspend fun previewBackupImport(rawJson: String): Result<BackupPreview> {
+        val existing = dao.getProfileOnce()
+        return ForgeBackupCodec.parse(rawJson, existing).map { it.preview }
+    }
 
-        val bArr = JSONArray()
-        measurements.forEach { b ->
-            bArr.put(JSONObject().apply {
-                put("dateKey", b.dateKey)
-                put("weightKg", b.weightKg)
-                put("waistCm", b.waistCm)
-            })
+    suspend fun importBackupJson(rawJson: String): Result<BackupPreview> {
+        val existing = dao.getProfileOnce()
+        val parsed = ForgeBackupCodec.parse(rawJson, existing).getOrElse { return Result.failure(it) }
+
+        parsed.profile?.let { dao.upsertProfile(it) }
+
+        parsed.workouts?.let { workoutPairs ->
+            dao.clearStrengthSets()
+            dao.clearWorkouts()
+            val idMap = mutableMapOf<Int, Int>()
+            workoutPairs.forEach { (oldId, entity) ->
+                val newId = dao.insertWorkout(entity).toInt()
+                if (oldId != null && oldId > 0) idMap[oldId] = newId
+            }
+            parsed.strengthSets?.let { setPairs ->
+                val remapped = setPairs.mapNotNull { (oldWorkoutId, setEntity) ->
+                    val newWorkoutId = idMap[oldWorkoutId] ?: return@mapNotNull null
+                    setEntity.copy(workoutId = newWorkoutId)
+                }
+                if (remapped.isNotEmpty()) dao.insertStrengthSets(remapped)
+            }
         }
-        root.put("bodyMeasurements", bArr)
-        return root.toString(2)
+
+        parsed.meals?.let { list ->
+            dao.clearMeals()
+            if (list.isNotEmpty()) dao.insertMeals(list)
+        }
+
+        parsed.waterLogs?.let { list ->
+            dao.clearWater()
+            if (list.isNotEmpty()) dao.insertWaterLogs(list)
+        }
+
+        parsed.fasts?.let { list ->
+            dao.clearFasts()
+            if (list.isNotEmpty()) dao.insertFasts(list)
+        }
+
+        parsed.measurements?.let { list ->
+            dao.clearMeasurements()
+            if (list.isNotEmpty()) dao.insertBodyMeasurements(list)
+        }
+
+        parsed.dietPlans?.let { list ->
+            if (list.isNotEmpty()) {
+                dao.clearDietPlans()
+                val normalized = if (list.any { it.isActive }) list else list.mapIndexed { idx, p -> p.copy(isActive = idx == 0) }
+                dao.insertDietPlans(normalized)
+            }
+        }
+
+        parsed.customFoods?.let { list ->
+            dao.clearCustomFoods()
+            if (list.isNotEmpty()) dao.insertFoods(list)
+        }
+
+        parsed.customModes?.let { list ->
+            dao.clearCustomModes()
+            list.forEach { dao.insertCustomMode(it) }
+        }
+
+        parsed.challengeTasks?.let { list ->
+            if (list.isNotEmpty()) {
+                dao.clearChallengeTasks()
+                dao.insertChallengeTasks(list)
+            }
+        }
+
+        parsed.achievements?.let { list ->
+            if (list.isNotEmpty()) dao.insertAchievements(list)
+        }
+
+        parsed.notificationPrefs?.let { list ->
+            if (list.isNotEmpty()) {
+                dao.clearNotificationPrefs()
+                dao.insertNotificationPrefs(list)
+            }
+        }
+
+        refreshAchievements()
+        return Result.success(parsed.preview)
     }
 
     suspend fun resetAllProgress() {
