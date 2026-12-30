@@ -43,7 +43,10 @@ data class FoodItemEntity(
     val sodiumMg: Double = 0.0,
     val barcode: String = "",
     val isCustom: Boolean = false,
-    val isSavedRecipe: Boolean = false
+    val isSavedRecipe: Boolean = false,
+    val cuisine: String = "International",
+    val dietTag: String = "non_vegetarian",
+    val sourceLabel: String = "verified_db"
 )
 
 @Entity(tableName = "meal_logs")
@@ -82,7 +85,11 @@ data class FastingSessionEntity(
     val startTimeMs: Long,
     val targetEndTimeMs: Long,
     val endTimeMs: Long? = null,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val zoneId: String = "",
+    val status: String = "active",
+    val actualDurationMin: Int = 0,
+    val earlyEndReason: String = ""
 )
 
 @Entity(tableName = "diet_plans")

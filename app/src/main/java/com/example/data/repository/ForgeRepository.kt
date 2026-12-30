@@ -119,10 +119,10 @@ class ForgeRepository(
         dao.clearWaterForDate(dateKey)
     }
 
-    suspend fun startFast(scheduleId: String, label: String, fastingHours: Int) {
+    suspend fun startFast(scheduleId: String, label: String, fastingHours: Int): Long {
         val now = System.currentTimeMillis()
         val end = now + fastingHours * 3600_000L
-        dao.insertFast(
+        return dao.insertFast(
             FastingSessionEntity(
                 scheduleId = scheduleId,
                 scheduleLabel = label,
@@ -136,9 +136,10 @@ class ForgeRepository(
     }
 
     suspend fun endActiveFast(session: FastingSessionEntity, markCompleted: Boolean) {
+        val now = System.currentTimeMillis()
         dao.updateFast(
             session.copy(
-                endTimeMs = System.currentTimeMillis(),
+                endTimeMs = now,
                 isCompleted = markCompleted
             )
         )

@@ -425,17 +425,14 @@ class ForgeViewModel(
             try {
                 val estimate = aiService.analyzeFoodImage(bitmap)
                 _foodScanState.value = FoodScanUiState.Success(estimate)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Food scan timed out", e)
-                _foodScanState.value = FoodScanUiState.Error(
-                    "AI analysis timed out. Please retry with a clear, well-lit photo."
-                )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: TimeoutCancellationException) {
+                _foodScanState.value = FoodScanUiState.Error("Food scan timed out. Please try again.")
             } catch (e: Exception) {
-                Log.e(TAG, "Food scan failed", e)
+                Log.w(TAG, "Food scan failed", e)
                 _foodScanState.value = FoodScanUiState.Error(
-                    e.localizedMessage ?: "Failed to analyze food photo."
+                    e.message ?: "Unable to analyze this photo right now."
                 )
             }
         }

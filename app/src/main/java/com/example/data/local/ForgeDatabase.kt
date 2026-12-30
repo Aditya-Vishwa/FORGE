@@ -38,12 +38,26 @@ abstract class ForgeDatabase : RoomDatabase() {
         private var INSTANCE: ForgeDatabase? = null
         private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notification_prefs ADD COLUMN daysMask INTEGER NOT NULL DEFAULT 127")
                 db.execSQL("ALTER TABLE notification_prefs ADD COLUMN vibrate INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE notification_prefs ADD COLUMN soundEnabled INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE notification_prefs ADD COLUMN highPriority INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        // Safe downgrade migration so existing v3 devices drop only removed FORGE FAST tables
+        // and preserve all workouts, profile, meals, hydration, and fasting records.
+        val MIGRATION_3_2 = object : Migration(3, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `nutrition_survey`")
+                db.execSQL("DROP TABLE IF EXISTS `meal_plan_days`")
+                db.execSQL("DROP TABLE IF EXISTS `meal_plan_items`")
+                db.execSQL("DROP TABLE IF EXISTS `shopping_list_items`")
+                db.execSQL("DROP TABLE IF EXISTS `favourite_meals`")
+                db.execSQL("DROP TABLE IF EXISTS `coach_messages`")
+                db.execSQL("DROP TABLE IF EXISTS `nutrition_plan_snapshots`")
             }
         }
 
@@ -59,7 +73,7 @@ abstract class ForgeDatabase : RoomDatabase() {
                 ForgeDatabase::class.java,
                 "forge_database.db"
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_3_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

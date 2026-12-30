@@ -18,7 +18,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,13 +62,14 @@ fun FoodScannerScreen(
     val scanState by viewModel.foodScanState.collectAsStateWithLifecycle()
 
     var hasCameraPermission by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
     }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var selectedMealType by remember { mutableStateOf(MealType.LUNCH) }
     var portionMultiplier by remember { mutableDoubleStateOf(1.0) }
-    var barcodeQuery by remember { mutableStateOf("") }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -82,14 +82,14 @@ fun FoodScannerScreen(
             val bmp = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val src = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
-                        decoder.isMutableRequired = true
-                    }
+                    ImageDecoder.decodeBitmap(src) { decoder, _, _ -> decoder.isMutableRequired = true }
                 } else {
                     @Suppress("DEPRECATION")
                     MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
                 }
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
             if (bmp != null) {
                 capturedBitmap = bmp
                 viewModel.analyzeFoodPhoto(bmp)
@@ -108,7 +108,7 @@ fun FoodScannerScreen(
         item {
             ForgeTopBar(
                 title = "AI Food Scanner",
-                subtitle = "Snap a meal photo for instant macro estimate",
+                subtitle = "Snap or pick a meal photo for nutrition estimates",
                 onBack = {
                     viewModel.resetFoodScan()
                     onBack()
@@ -116,12 +116,11 @@ fun FoodScannerScreen(
             )
         }
 
-        // CameraX Preview or captured photo
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .height(250.dp)
                     .background(ForgeCharcoal, MaterialTheme.shapes.medium)
             ) {
                 val bmp = capturedBitmap
@@ -175,7 +174,11 @@ fun FoodScannerScreen(
                         Icon(Icons.Default.CameraAlt, null, tint = ForgeRed, modifier = Modifier.size(36.dp))
                         Spacer(Modifier.height(8.dp))
                         Text("Camera Access Needed", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
-                        Text("Grant camera permission or pick a meal photo from your gallery.", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                        Text(
+                            "Grant camera permission or pick a meal photo from your gallery.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeGrey
+                        )
                         Spacer(Modifier.height(10.dp))
                         ForgePrimaryButton(
                             text = "Enable Camera",
@@ -186,7 +189,6 @@ fun FoodScannerScreen(
             }
         }
 
-        // Capture & Photo Picker buttons
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ForgePrimaryButton(
@@ -224,26 +226,28 @@ fun FoodScannerScreen(
                     icon = Icons.Default.PhotoLibrary,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
                     }
                 )
             }
         }
 
-        // Scan result states
         item {
             when (val state = scanState) {
                 is FoodScanUiState.Idle -> {
                     ForgeCard {
-                        Text("VISUAL NUTRITION ESTIMATE", style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
+                        Text("ESTIMATE NOTICE", style = MaterialTheme.typography.titleSmall, color = ForgeWhite)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "FORGE uses AI vision to identify foods and estimate macros. Visual estimates are approximate — always review and adjust portions before logging.",
+                            "Visual analysis provides approximate macros. Adjust the portion slider before logging.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ForgeGrey
                         )
                     }
                 }
+
                 is FoodScanUiState.Analyzing -> {
                     ForgeCard(borderColor = ForgeRed) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -251,28 +255,31 @@ fun FoodScannerScreen(
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 Text("ANALYZING MEAL...", style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
-                                Text("Estimating food items, portions, calories & macros", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
+                                Text("Identifying visible items and portion sizes", style = MaterialTheme.typography.bodySmall, color = ForgeGrey)
                             }
                         }
                     }
                 }
+
                 is FoodScanUiState.Error -> {
-                    ForgeCard(containerColor = ForgeRedContainer, borderColor = ForgeRedBright) {
-                        Text("SCAN FAILED", style = MaterialTheme.typography.headlineSmall, color = ForgeRedBright)
+                    ForgeCard(containerColor = ForgeRedContainer, borderColor = ForgeWarningColor) {
+                        Text("SCAN FAILED", style = MaterialTheme.typography.headlineSmall, color = ForgeWarningColor)
                         Spacer(Modifier.height(4.dp))
                         Text(state.message, style = MaterialTheme.typography.bodySmall, color = ForgeWhite)
                     }
                 }
+
                 is FoodScanUiState.Success -> {
                     val est = state.estimate
                     val cals = (est.totalCalories * portionMultiplier).toInt()
                     val p = est.totalProteinG * portionMultiplier
                     val c = est.totalCarbsG * portionMultiplier
                     val f = est.totalFatG * portionMultiplier
+                    val fib = est.totalFibreG * portionMultiplier
 
                     ForgeCard(borderColor = ForgeRed) {
                         Text(est.mealSummary.uppercase(), style = MaterialTheme.typography.headlineSmall, color = ForgeWhite)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             ForgeStatBadge("kcal", "$cals", ForgeRed, Modifier.weight(1f))
                             ForgeStatBadge("Protein", String.format(Locale.US, "%.0fg", p), ForgeWhite, Modifier.weight(1f))
@@ -281,14 +288,16 @@ fun FoodScannerScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         est.items.forEach { item ->
-                            Text(
-                                "• ${item.name} (${item.portionDescription}): ${item.calories} kcal",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ForgeWhite
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("${item.name} (${item.portionDescription})", style = MaterialTheme.typography.bodySmall, color = ForgeWhite, modifier = Modifier.weight(1f))
+                                Text("${item.calories} kcal", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("PORTION ADJUSTMENT: ${String.format(Locale.US, "%.1f×", portionMultiplier)}", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
+                        Text("PORTION SCALE: ${String.format(Locale.US, "%.2f×", portionMultiplier)}", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
                         Slider(
                             value = portionMultiplier.toFloat(),
                             onValueChange = { portionMultiplier = it.toDouble() },
@@ -327,13 +336,13 @@ fun FoodScannerScreen(
                                         dateKey = ForgeFormatters.todayKey(),
                                         mealType = selectedMealType.label,
                                         foodName = est.mealSummary,
-                                        portionDesc = String.format(Locale.US, "%.1f× AI estimate", portionMultiplier),
+                                        portionDesc = String.format(Locale.US, "%.2f× AI estimate", portionMultiplier),
                                         portionMultiplier = portionMultiplier,
                                         calories = cals,
                                         proteinG = p,
                                         carbsG = c,
                                         fatG = f,
-                                        fibreG = est.totalFibreG * portionMultiplier,
+                                        fibreG = fib,
                                         sugarG = est.totalSugarG * portionMultiplier,
                                         sodiumMg = est.totalSodiumMg * portionMultiplier,
                                         source = "ai_scan"
@@ -343,34 +352,6 @@ fun FoodScannerScreen(
                                 onBack()
                             }
                         )
-                    }
-                }
-            }
-        }
-
-        // Barcode lookup helper
-        item {
-            ForgeCard {
-                Text("MANUAL BARCODE LOOKUP", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = barcodeQuery,
-                        onValueChange = { barcodeQuery = it },
-                        placeholder = { Text("Enter barcode digits") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            if (barcodeQuery.isNotBlank()) {
-                                viewModel.postMessage("Barcode lookup checks saved local foods. Add custom foods with barcode in Diet → Food DB.")
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ForgeSurfaceHigh),
-                        modifier = Modifier.heightIn(min = 50.dp)
-                    ) {
-                        Text("CHECK", color = ForgeWhite)
                     }
                 }
             }
