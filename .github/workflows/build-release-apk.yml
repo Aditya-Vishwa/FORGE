@@ -77,6 +77,24 @@ jobs:
           keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null
           echo "Release keystore verified (alias: upload)."
 
+      - name: Verify google-services.json
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: |
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json! Commit it to app/google-services.json before building the Release APK."
+            exit 1
+          fi
+          if ! grep -q "com.aistudio.forgefit.kxrzvm" app/google-services.json; then
+            echo "::error::app/google-services.json does not contain package name com.aistudio.forgefit.kxrzvm."
+            exit 1
+          fi
+          echo "Verified app/google-services.json for com.aistudio.forgefit.kxrzvm."
+          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ] || ! grep -q "recaptcha_site_key" app/src/main/res/values/firebase_applet_config.xml; then
+            echo "::error::Missing recaptcha_site_key in app/src/main/res/values/firebase_applet_config.xml! Release App Check requires it."
+            exit 1
+          fi
+          echo "Verified recaptcha_site_key in firebase_applet_config.xml."
+
       - name: Build FORGE Release APK
         if: steps.check_secrets.outputs.ready == 'true'
         env:

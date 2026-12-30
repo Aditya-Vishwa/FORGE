@@ -7,10 +7,11 @@ built with Kotlin and Jetpack Compose. It brings workout tracking,
 nutrition logging, fasting plans, progress monitoring, and daily habit
 streaks into one black-and-red interface.
 
-> **Project status:** The Android debug APK has successfully built
-> through GitHub Actions. Individual features---especially
-> Firebase-powered food scanning and device-dependent tracking---still
-> need testing on real devices.
+> **Project status:** Both debug and signed release APK workflows are
+> configured in GitHub Actions. Local Room storage (schema v4) includes
+> automatic, data-preserving migrations from earlier v1, v2, and v3
+> builds. Individual features—especially Firebase-powered food scanning
+> and device-dependent tracking—still need testing on real devices.
 
 ## Features
 
@@ -102,21 +103,30 @@ correctly configured Firebase project and enabled AI service.
 
 ### Install the APK
 
+**Release APK (recommended for daily use & Firebase App Check):**
+
+1.  Ensure the release signing secrets below are configured in GitHub.
+2.  Open the repository's **Actions** tab and run **Build FORGE Release APK**
+    (or push to `main`).
+3.  Download the `FORGE-release-APK` artifact, extract the ZIP, and
+    install the APK.
+
+**Debug APK (for local testing):**
+
 1.  Open the repository's **Actions** tab.
 2.  Select a successful **Build FORGE APK** workflow run.
-3.  Download the `FORGE-debug-APK` artifact.
-4.  Extract the ZIP archive.
-5.  Install the APK on an Android device. You may need to allow
-    installation from your browser or file manager.
+3.  Download the `FORGE-debug-APK` artifact, extract the ZIP, and
+    install the APK. You may need to allow installation from your
+    browser or file manager.
 
-The debug APK is intended for testing. A production release should use a
-securely managed release-signing key and a release build.
+If you switch between a Debug APK and a Release APK (or an older CI
+build signed with a different key), uninstall the previous app once
+before installing the new APK.
 
 ### Build locally
 
-Requirements: - Android SDK with Android SDK Platform 37.0. - Java 17. -
-Gradle 9.3.1. - Firebase configuration if you intend to test
-Firebase-dependent features.
+Requirements: Android SDK with Android SDK Platform 37.0, Java 17,
+Gradle 9.3.1, and `app/google-services.json` for Firebase features.
 
 From the repository root, run:
 
@@ -124,30 +134,67 @@ From the repository root, run:
 gradle :app:assembleDebug
 ```
 
-The APK is normally generated at:
+The APK is generated at:
 
 ``` text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## GitHub Actions APK build
+## GitHub Actions APK builds
 
-The repository includes a workflow at:
+The repository includes two workflows under `.github/workflows/`:
 
-``` text
-.github/workflows/build-apk.yml
-```
+-   **`build-apk.yml` (`Build FORGE APK`)**: Builds the debug APK on
+    pushes to `main` and manual runs. It restores `debug.keystore` from
+    `debug.keystore.base64` (so CI matches the local/AI Studio signing
+    key and SHA-1) before falling back to `keytool`, then uploads
+    `FORGE-debug-APK`.
+-   **`build-release-apk.yml` (`Build FORGE Release APK`)**: Builds a
+    signed release APK on pushes to `main` (skipped with a warning until
+    secrets are set) and manual runs (fails with a clear list of missing
+    secrets). It runs `:app:assembleRelease` with
+    `--no-configuration-cache`, `-Dorg.gradle.workers.max=2`, and
+    `-x lintVitalRelease -x lintVitalReportRelease -x lintVitalAnalyzeRelease`
+    to avoid Maven Central rate limits (`429`) and Gradle
+    configuration-cache errors, then uploads `FORGE-release-APK`.
 
-It builds the debug APK when code is pushed to the `main` branch and can
-also be started manually from the **Actions** tab.
+### Release signing setup (one time)
 
-The workflow: 1. Checks out the repository. 2. Sets up Java. 3. Installs
-Android SDK components. 4. Sets up Gradle. 5. Creates or restores the
-debug keystore used by the debug signing configuration. 6. Builds the
-debug APK. 7. Uploads the APK as a workflow artifact.
+1.  Generate a release upload keystore (keep the alias as `upload`,
+    matching `app/build.gradle.kts`, and never commit `*.jks` files—they
+    are ignored by `.gitignore`):
 
-Artifacts are retained for a limited period. Download the APK from the
-relevant workflow run.
+    ``` bash
+    keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000 -storetype JKS
+    ```
+
+    *On an Android phone without a PC*, you can run this in **Termux**
+    (F-Droid version) after `termux-setup-storage` and
+    `pkg update && pkg install openjdk-17`.
+
+2.  Read your release **SHA-1** and **SHA-256** fingerprints and add
+    both in Firebase Console under your Android app:
+
+    ``` bash
+    keytool -list -v -keystore my-upload-key.jks -alias upload
+    ```
+
+3.  Convert the keystore to a single-line Base64 string:
+
+    -   **Linux / macOS / Termux:** `base64 my-upload-key.jks | tr -d '\n'`
+    -   **Windows (PowerShell):** `[Convert]::ToBase64String([IO.File]::ReadAllBytes("my-upload-key.jks"))`
+
+4.  In GitHub, go to **Settings → Secrets and variables → Actions** and
+    add:
+
+    -   `RELEASE_KEYSTORE_BASE64` — the Base64 keystore text
+    -   `STORE_PASSWORD` — your keystore password
+    -   `KEY_PASSWORD` — your key password (same as store password if
+        matched)
+
+The workflow decodes the keystore only for the duration of the build and
+deletes it automatically afterward (`if: always()`). Artifacts are
+retained for 14 days.
 
 ## Firebase configuration
 
@@ -171,15 +218,28 @@ for this Android application.
     app/google-services.json
     ```
 
-5.  Enable and configure Firebase AI Logic for the food-scanning
+5.  Enable and configure **Firebase AI Logic** for the food-scanning
     feature.
 
-6.  Configure Firebase App Check for the appropriate development and
-    production environments.
+6.  Add your **SHA-1** and **SHA-256** signing certificate fingerprints
+    under **Project Settings → Your apps → `com.aistudio.forgefit.kxrzvm`**.
 
-Do not commit private credentials, service-account keys, production
-secrets, or debug tokens. Review Firebase security rules, API
-restrictions, quotas, and App Check enforcement before public release.
+7.  Configure **Firebase App Check**:
+    -   **Release builds** automatically use `RecaptchaAppCheckProviderFactory`
+        with the `recaptcha_site_key` resource in
+        `app/src/main/res/values/firebase_applet_config.xml` (no manual
+        debug token needed on user phones).
+    -   **Debug builds** on physical phones generate a random debug
+        secret on launch. To fix `"Firebase App Check token is invalid"`
+        on a debug APK, copy the UUID from
+        `adb logcat -s DebugAppCheckProvider` and add it under
+        **Build → App Check → Apps → `com.aistudio.forgefit.kxrzvm` → ⋮ → Manage debug tokens**.
+
+`app/google-services.json` is needed at build time and contains public
+client identifiers (project ID, app ID, and Android client API key), not
+private server secrets; keep your repository private if you prefer not
+to expose it publicly. Do **not** commit `*.jks` release keystores,
+service-account keys, private credentials, or App Check debug tokens.
 
 ## Android permissions
 
@@ -213,8 +273,10 @@ FORGE/
 │   └── build.gradle.kts
 ├── .github/
 │   └── workflows/
-│       └── build-apk.yml
+│       ├── build-apk.yml
+│       └── build-release-apk.yml
 ├── build.gradle.kts
+├── debug.keystore.base64
 └── settings.gradle.kts
 ```
 

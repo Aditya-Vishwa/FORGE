@@ -447,9 +447,14 @@ class ForgeViewModel(
                 _foodScanState.value = FoodScanUiState.Error("Food scan timed out. Please try again.")
             } catch (e: Exception) {
                 Log.w(TAG, "Food scan failed", e)
-                _foodScanState.value = FoodScanUiState.Error(
-                    e.message ?: "Unable to analyze this photo right now."
-                )
+                val baseMsg = e.message ?: "Unable to analyze this photo right now."
+                val finalMsg = if (baseMsg.contains("app check", ignoreCase = true)) {
+                    val diag = com.example.fetchAppCheckDiagnostic()
+                    "$baseMsg\n[AppCheck: ${com.example.appCheckStatus} | $diag]"
+                } else {
+                    baseMsg
+                }
+                _foodScanState.value = FoodScanUiState.Error(finalMsg)
             }
         }
     }

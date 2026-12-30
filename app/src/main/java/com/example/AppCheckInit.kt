@@ -15,6 +15,10 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+@Volatile
+var appCheckStatus: String = "uninitialized"
+    private set
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
@@ -42,6 +46,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance()
             )
+            appCheckStatus = if (!debugToken.isNullOrEmpty()) "debug(intent)" else "debug(random)"
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
             val resId = context.resources.getIdentifier(
@@ -55,15 +60,41 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    appCheckStatus = "recaptcha(key_present)"
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
+                    appCheckStatus = "recaptcha(key_blank)"
                     Log.e(TAG, "recaptcha_site_key string resource is blank.")
                 }
             } else {
+                appCheckStatus = "recaptcha(key_missing)"
                 Log.e(TAG, "recaptcha_site_key string resource not found.")
             }
         }
     } catch (e: Exception) {
+        appCheckStatus = "init_error(${e.javaClass.simpleName}: ${e.message})"
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }
+
+suspend fun fetchAppCheckDiagnostic(): String =
+    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        try {
+            FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                .addOnSuccessListener { token ->
+                    if (cont.isActive) {
+                        val valid = token.token.isNotBlank()
+                        cont.resumeWith(Result.success("token_ok=$valid"))
+                    }
+                }
+                .addOnFailureListener { e ->
+                    if (cont.isActive) {
+                        cont.resumeWith(Result.success("token_err=${e.javaClass.simpleName}: ${e.message}"))
+                    }
+                }
+        } catch (e: Exception) {
+            if (cont.isActive) {
+                cont.resumeWith(Result.success("call_err=${e.javaClass.simpleName}: ${e.message}"))
+            }
+        }
+    }
