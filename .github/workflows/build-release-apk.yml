@@ -1,0 +1,99 @@
+name: Build FORGE Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check release signing secrets
+        id: check_secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$RELEASE_KEYSTORE_BASE64" ] && missing="$missing RELEASE_KEYSTORE_BASE64"
+          [ -z "$STORE_PASSWORD" ] && missing="$missing STORE_PASSWORD"
+          [ -z "$KEY_PASSWORD" ] && missing="$missing KEY_PASSWORD"
+
+          if [ -n "$missing" ]; then
+            echo "Missing GitHub Actions secret(s):$missing"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Add required repository secrets before running Release APK build:$missing"
+              exit 1
+            else
+              echo "::warning::Skipping Release APK build until secrets are configured:$missing"
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout source
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/checkout@v5
+
+      - name: Set up Java
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK 37.0
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: sdkmanager --install "platforms;android-37.0"
+
+      - name: Set up Gradle
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Decode release keystore
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > my-upload-key.jks
+          test -s my-upload-key.jks
+          keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null
+          echo "Release keystore verified (alias: upload)."
+
+      - name: Build FORGE Release APK
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Upload Release APK
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FORGE-release-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f my-upload-key.jks
