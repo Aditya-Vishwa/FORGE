@@ -89,11 +89,16 @@ jobs:
             exit 1
           fi
           echo "Verified app/google-services.json for com.aistudio.forgefit.kxrzvm."
-          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ] || ! grep -q "recaptcha_site_key" app/src/main/res/values/firebase_applet_config.xml; then
-            echo "::error::Missing recaptcha_site_key in app/src/main/res/values/firebase_applet_config.xml! Release App Check requires it."
+          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::error::Missing app/src/main/res/values/firebase_applet_config.xml! Release App Check requires it."
             exit 1
           fi
-          echo "Verified recaptcha_site_key in firebase_applet_config.xml."
+          site_key="$(sed -n 's/.*name="recaptcha_site_key"[^>]*>\([^<]*\)<\/string>.*/\1/p' app/src/main/res/values/firebase_applet_config.xml | tr -d '[:space:]')"
+          if [ -z "$site_key" ]; then
+            echo "::error::recaptcha_site_key in app/src/main/res/values/firebase_applet_config.xml is blank. Add your forge-train Android reCAPTCHA Enterprise site key before building the Release APK."
+            exit 1
+          fi
+          echo "Verified non-empty recaptcha_site_key in firebase_applet_config.xml."
 
       - name: Build FORGE Release APK
         if: steps.check_secrets.outputs.ready == 'true'
