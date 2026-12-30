@@ -37,6 +37,7 @@ private enum class DietSectionTab(val label: String) {
     PLANS("PLANS")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DietScreen(
     viewModel: ForgeViewModel,
@@ -266,7 +267,11 @@ fun DietScreen(
                         } else {
                             Text("SELECT FASTING PROTOCOL", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
                             Spacer(Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 FastingSchedule.entries.forEach { sched ->
                                     val sel = sched == selectedSchedule
                                     Surface(
@@ -274,12 +279,20 @@ fun DietScreen(
                                         shape = RoundedCornerShape(8.dp),
                                         border = BorderStroke(1.dp, if (sel) ForgeRed else ForgeBorder),
                                         modifier = Modifier
-                                            .weight(1f)
                                             .heightIn(min = 48.dp)
+                                            .widthIn(min = 68.dp)
                                             .clickable { selectedSchedule = sched }
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(sched.id, style = MaterialTheme.typography.labelSmall, color = ForgeWhite)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp)
+                                        ) {
+                                            Text(
+                                                text = sched.id.uppercase(Locale.US),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ForgeWhite,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -513,8 +526,8 @@ private fun QuickWeightLogDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val w = weightText.toDoubleOrNull()?.coerceIn(25.0, 350.0) ?: currentWeightKg
-                val waist = waistText.toDoubleOrNull()?.coerceIn(40.0, 220.0) ?: currentWaistCm
+                val w = weightText.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(25.0, 350.0) ?: currentWeightKg
+                val waist = waistText.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(40.0, 220.0) ?: currentWaistCm
                 onSave(w, waist)
             }) { Text("SAVE", color = ForgeRed) }
         },
@@ -578,7 +591,7 @@ private fun LogFoodPortionDialog(
 ) {
     var mealType by remember { mutableStateOf(MealType.LUNCH) }
     var multText by remember { mutableStateOf("1.0") }
-    val mult = multText.toDoubleOrNull()?.coerceIn(0.1, 20.0) ?: 1.0
+    val mult = multText.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.1, 20.0) ?: 1.0
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -588,16 +601,31 @@ private fun LogFoodPortionDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${(food.calories * mult).toInt()} kcal · P ${String.format(Locale.US, "%.1f", food.proteinG * mult)}g · C ${String.format(Locale.US, "%.1f", food.carbsG * mult)}g · F ${String.format(Locale.US, "%.1f", food.fatG * mult)}g", color = ForgeRedBright, style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(value = multText, onValueChange = { multText = it }, label = { Text("Portion multiplier (× ${food.servingDesc})") }, singleLine = true)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MealType.entries.forEach { mt ->
-                        val sel = mt == mealType
-                        Surface(
-                            color = if (sel) ForgeRed else ForgeSurfaceElevated,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { mealType = mt }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(mt.label.take(5).uppercase(), style = MaterialTheme.typography.labelSmall, color = ForgeWhite)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MealType.entries.chunked(2).forEach { rowItems ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowItems.forEach { mt ->
+                                val sel = mt == mealType
+                                Surface(
+                                    color = if (sel) ForgeRed else ForgeSurfaceElevated,
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clickable { mealType = mt }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = mt.label.uppercase(Locale.US),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ForgeWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -654,18 +682,20 @@ private fun AddCustomFoodDialog(
         confirmButton = {
             TextButton(onClick = {
                 if (name.isNotBlank() && (cals.toIntOrNull() ?: 0) >= 0) {
+                    fun safeNonNeg(raw: String): Double =
+                        raw.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
                     onSave(
                         FoodItemEntity(
                             name = name.trim(),
                             brand = "Custom",
                             servingDesc = serving.ifBlank { "1 serving" },
-                            calories = cals.toIntOrNull() ?: 0,
-                            proteinG = protein.toDoubleOrNull() ?: 0.0,
-                            carbsG = carbs.toDoubleOrNull() ?: 0.0,
-                            fatG = fat.toDoubleOrNull() ?: 0.0,
-                            fibreG = fibre.toDoubleOrNull() ?: 0.0,
-                            sugarG = sugar.toDoubleOrNull() ?: 0.0,
-                            sodiumMg = sodium.toDoubleOrNull() ?: 0.0,
+                            calories = (cals.toIntOrNull() ?: 0).coerceAtLeast(0),
+                            proteinG = safeNonNeg(protein),
+                            carbsG = safeNonNeg(carbs),
+                            fatG = safeNonNeg(fat),
+                            fibreG = safeNonNeg(fibre),
+                            sugarG = safeNonNeg(sugar),
+                            sodiumMg = safeNonNeg(sodium),
                             isCustom = true
                         )
                     )

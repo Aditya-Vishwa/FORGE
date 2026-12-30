@@ -138,8 +138,8 @@ fun openRouteInGoogleMaps(
         else -> {
             val launch = context.packageManager.getLaunchIntentForPackage(GOOGLE_MAPS_PACKAGE)
             if (launch != null) {
-                context.startActivity(launch)
-                return
+                runCatching { context.startActivity(launch) }
+                    .onSuccess { return }
             }
             Uri.parse("geo:0,0?q=")
         }

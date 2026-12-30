@@ -188,7 +188,8 @@ fun ChallengesScreen(
                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                     data = Uri.fromParts("package", context.packageName, null)
                                 }
-                                context.startActivity(intent)
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { viewModel.postMessage("Could not open alarm settings on this device.") }
                             }
                         )
                     }

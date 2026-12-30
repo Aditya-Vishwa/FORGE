@@ -90,7 +90,7 @@ fun StreaksScreen(
                 Text("WHAT COUNTS AS A COMPLETED DAY?", style = MaterialTheme.typography.labelSmall, color = ForgeGrey)
                 Spacer(Modifier.height(4.dp))
                 listOf(
-                    "workout_or_tasks" to "Any Workout, Meal, or Completed Fast",
+                    "workout_or_tasks" to "Any Workout, Task, Meal, or Fast",
                     "workout_only" to "Recorded Workout Only",
                     "nutrition_only" to "Logged Meals Only",
                     "both" to "Both Workout AND Nutrition Logged"

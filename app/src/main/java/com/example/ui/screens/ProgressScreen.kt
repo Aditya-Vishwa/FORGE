@@ -74,10 +74,29 @@ fun ProgressScreen(
         }
     }
     val durationPoints = remember(filteredWorkouts, timeFilter, currentDateKey) {
-        (if (timeFilter == TimeFilter.WEEK) (6 downTo 0) else (9 downTo 0)).map { ago ->
-            val key = ForgeFormatters.dateKeyDaysAgo(ago)
-            val mins = filteredWorkouts.filter { it.dateKey == key }.sumOf { it.durationSec } / 60f
-            ChartPoint(if (timeFilter == TimeFilter.WEEK) ForgeFormatters.shortDayLabel(ago) else key.takeLast(2), mins)
+        when (timeFilter) {
+            TimeFilter.WEEK -> (6 downTo 0).map { ago ->
+                val key = ForgeFormatters.dateKeyDaysAgo(ago)
+                val mins = filteredWorkouts.filter { it.dateKey == key }.sumOf { it.durationSec } / 60f
+                ChartPoint(ForgeFormatters.shortDayLabel(ago), mins)
+            }
+            TimeFilter.MONTH -> {
+                val buckets = 10
+                val span = 3
+                (buckets - 1 downTo 0).map { bucket ->
+                    val startAgo = bucket * span
+                    val keys = (startAgo until (startAgo + span)).map { ForgeFormatters.dateKeyDaysAgo(it) }.toSet()
+                    val mins = filteredWorkouts.filter { it.dateKey in keys }.sumOf { it.durationSec } / 60f
+                    ChartPoint(ForgeFormatters.dateKeyDaysAgo(startAgo).takeLast(5), mins)
+                }
+            }
+            TimeFilter.YEAR -> {
+                val grouped = filteredWorkouts.groupBy { it.dateKey.take(7) }
+                if (grouped.isEmpty()) emptyList()
+                else grouped.entries.sortedBy { it.key }.takeLast(12).map { (ym, list) ->
+                    ChartPoint(ym.takeLast(2), list.sumOf { it.durationSec } / 60f)
+                }
+            }
         }
     }
     val runDistancePoints = remember(filteredWorkouts, profile.useMetric) {
@@ -328,8 +347,8 @@ fun ProgressScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val w = weightInput.toDoubleOrNull() ?: profile.currentWeightKg
-                    val wa = waistInput.toDoubleOrNull() ?: profile.waistCm
+                    val w = weightInput.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(25.0, 350.0) ?: profile.currentWeightKg
+                    val wa = waistInput.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(40.0, 220.0) ?: profile.waistCm
                     viewModel.recordBodyMeasurement(w, wa)
                     showLogBodyDialog = false
                 }) { Text("RECORD", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }

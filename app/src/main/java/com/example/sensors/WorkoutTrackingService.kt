@@ -1,9 +1,11 @@
 package com.example.sensors
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -14,6 +16,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.example.domain.EnergyBalanceCalculator
 import com.example.domain.ForgeFormatters
 import com.example.domain.GpsSignalQuality
@@ -35,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -128,7 +132,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                     voiceCoach.speak("Voice updates off.")
                     "Voice announcements off"
                 }
-                _telemetry.value = current.copy(voiceStatus = statusMsg)
+                _telemetry.update { it.copy(voiceStatus = statusMsg) }
             }
             ACTION_TEST_VOICE -> {
                 val current = _telemetry.value
@@ -140,12 +144,11 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                     "Voice splits active. Sample update: ${VoiceCoach.formatSplitAnnouncement(sampleDist, sampleSec, useMetric)}"
                 }
                 val res = voiceCoach.speak(msg)
-                _telemetry.value = current.copy(
-                    voiceStatus = statusFromSpeakResult(res, "Test voice announcement played")
-                )
+                val statusMsg = statusFromSpeakResult(res, "Test voice announcement played")
+                _telemetry.update { it.copy(voiceStatus = statusMsg) }
             }
             ACTION_PAUSE -> {
-                _telemetry.value = _telemetry.value.copy(isPaused = true, motionStatus = "PAUSED")
+                _telemetry.update { it.copy(isPaused = true, motionStatus = "PAUSED") }
                 updateNotification("Paused — ${ForgeFormatters.formatDistance(_telemetry.value.distanceMeters, useMetric)}")
                 if (voiceIntervalMeters > 0) {
                     voiceCoach.speak("Workout paused.")
@@ -153,7 +156,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             }
             ACTION_RESUME -> {
                 lastLocation = null // avoid jump across pause location
-                _telemetry.value = _telemetry.value.copy(isPaused = false, motionStatus = "ACTIVE")
+                _telemetry.update { it.copy(isPaused = false, motionStatus = "ACTIVE") }
                 if (voiceIntervalMeters > 0) {
                     voiceCoach.speak("Workout resumed.")
                 }
@@ -166,8 +169,32 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         return START_STICKY
     }
 
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
     @SuppressLint("MissingPermission")
     private fun startTracking(mode: TrainingMode) {
+        if (!hasLocationPermission()) {
+            _telemetry.update {
+                it.copy(
+                    isTracking = false,
+                    isPaused = false,
+                    statusNote = "Location permission required for GPS tracking."
+                )
+            }
+            stopSelf()
+            return
+        }
+
+        // Clean up any previously registered callbacks/listeners before starting again
+        try {
+            fusedClient.removeLocationUpdates(locationCallback)
+        } catch (_: Exception) {}
+        sensorManager.unregisterListener(this)
+
         lastLocation = null
         lastElevationM = null
         val startVoiceNote = if (voiceIntervalMeters > 0) {
@@ -177,6 +204,45 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         } else {
             "Voice announcements off"
         }
+
+        val notif = ForgeNotificationHelper.buildTrackingNotification(
+            this,
+            "FORGE ${mode.label.uppercase(Locale.US)}",
+            "0.00 km · 00:00"
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIF_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: SecurityException) {
+            _telemetry.update {
+                it.copy(
+                    isTracking = false,
+                    isPaused = false,
+                    statusNote = "Location foreground permission denied by system."
+                )
+            }
+            stopSelf()
+            return
+        } catch (_: Exception) {
+            _telemetry.update {
+                it.copy(
+                    isTracking = false,
+                    isPaused = false,
+                    statusNote = "Unable to start tracking service in background."
+                )
+            }
+            stopSelf()
+            return
+        }
+
         _telemetry.value = TrackingTelemetry(
             isTracking = true,
             isPaused = false,
@@ -187,22 +253,6 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             voiceStatus = startVoiceNote
         )
 
-        val notif = ForgeNotificationHelper.buildTrackingNotification(
-            this,
-            "FORGE ${mode.label.uppercase(Locale.US)}",
-            "0.00 km · 00:00"
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIF_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-        } else {
-            startForeground(NOTIF_ID, notif)
-        }
-
         // Register GPS
         try {
             val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
@@ -211,9 +261,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                 .build()
             fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
         } catch (_: SecurityException) {
-            _telemetry.value = _telemetry.value.copy(
-                statusNote = "Location permission unavailable — using step estimate only."
-            )
+            _telemetry.update {
+                it.copy(statusNote = "Location permission unavailable — using step estimate only.")
+            }
         }
 
         // Register motion sensors
@@ -228,8 +278,9 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         timerJob = serviceScope.launch {
             while (true) {
                 delay(1000L)
-                val s = _telemetry.value
-                if (s.isTracking && !s.isPaused) {
+                var notifyContent: String? = null
+                _telemetry.update { s ->
+                    if (!s.isTracking || s.isPaused) return@update s
                     val elapsed = s.elapsedSec + 1
                     val avgSpeed = if (elapsed > 0) (s.distanceMeters / elapsed).toFloat() else 0f
                     val avgPace = if (s.distanceMeters >= 20.0) {
@@ -239,7 +290,10 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                     val runSec = if (isRunningNow && s.mode == TrainingMode.RUNNING) s.runningSec + 1 else s.runningSec
                     val walkSec = if (!isRunningNow && s.mode in listOf(TrainingMode.RUNNING, TrainingMode.WALKING)) s.walkingSec + 1 else s.walkingSec
                     val cals = EnergyBalanceCalculator.estimateCardioCalories(s.mode, elapsed, weightKg, s.distanceMeters)
-                    _telemetry.value = s.copy(
+                    if (elapsed % 3 == 0) {
+                        notifyContent = "${ForgeFormatters.formatDistance(s.distanceMeters, useMetric)} · ${ForgeFormatters.formatDuration(elapsed.toLong())} · ${ForgeFormatters.formatPace(avgPace, useMetric)}"
+                    }
+                    s.copy(
                         elapsedSec = elapsed,
                         runningSec = runSec,
                         walkingSec = walkSec,
@@ -247,12 +301,8 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                         avgPaceSecPerKm = avgPace,
                         caloriesBurned = cals
                     )
-                    if (elapsed % 3 == 0) {
-                        updateNotification(
-                            "${ForgeFormatters.formatDistance(s.distanceMeters, useMetric)} · ${ForgeFormatters.formatDuration(elapsed.toLong())} · ${ForgeFormatters.formatPace(avgPace, useMetric)}"
-                        )
-                    }
                 }
+                notifyContent?.let { updateNotification(it) }
             }
         }
     }
@@ -267,16 +317,18 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         }
 
         // Reject noisy fixes (> 25m error) so zig-zag drift never inflates km or warps field shapes
-        val current = _telemetry.value
         if (accuracy > 25f) {
-            _telemetry.value = current.copy(
-                gpsAccuracyMeters = accuracy,
-                signalQuality = quality,
-                statusNote = "Weak GPS (±${accuracy.roundToInt()}m) — filtering drift"
-            )
+            _telemetry.update {
+                it.copy(
+                    gpsAccuracyMeters = accuracy,
+                    signalQuality = quality,
+                    statusNote = "Weak GPS (±${accuracy.roundToInt()}m) — filtering drift"
+                )
+            }
             return
         }
 
+        val current = _telemetry.value
         val prev = lastLocation
         var addedDistance = 0.0
         var computedSpeed = if (loc.hasSpeed()) loc.speed else 0f
@@ -299,11 +351,13 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                 return
             } else {
                 // Stationary micro-jitter: keep last accuracy/status updated without adding fake distance
-                _telemetry.value = current.copy(
-                    gpsAccuracyMeters = accuracy,
-                    signalQuality = quality,
-                    statusNote = "GPS ±${accuracy.roundToInt()}m"
-                )
+                _telemetry.update {
+                    it.copy(
+                        gpsAccuracyMeters = accuracy,
+                        signalQuality = quality,
+                        statusNote = "GPS ±${accuracy.roundToInt()}m"
+                    )
+                }
                 return
             }
         }
@@ -311,54 +365,63 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         if (loc.hasAltitude()) {
             val alt = loc.altitude
             val prevAlt = lastElevationM
-            if (prevAlt != null) {
+            if (prevAlt == null) {
+                lastElevationM = alt
+            } else {
                 val diff = alt - prevAlt
                 if (diff in 0.8..15.0) {
                     addedElevation = diff
+                    lastElevationM = alt
+                } else if (diff <= -0.8 || diff > 15.0) {
+                    lastElevationM = alt
                 }
             }
-            lastElevationM = alt
         }
 
         lastLocation = loc
-        val totalDistance = current.distanceMeters + addedDistance
-        val currentPace = if (computedSpeed > 0.35f) (1000f / computedSpeed).roundToInt() else 0
-        val modeStatus = when (current.mode) {
-            TrainingMode.CYCLING -> "CYCLING"
-            TrainingMode.HIKING -> "HIKING"
-            else -> when {
-                computedSpeed >= 2.25f -> "RUNNING"
-                computedSpeed >= 0.45f -> "WALKING"
-                else -> "READY"
+        var totalDistanceAfter = 0.0
+        var elapsedAfter = 0
+
+        _telemetry.update { s ->
+            val totalDistance = s.distanceMeters + addedDistance
+            val currentPace = if (computedSpeed > 0.35f) (1000f / computedSpeed).roundToInt() else 0
+            val modeStatus = when (s.mode) {
+                TrainingMode.CYCLING -> "CYCLING"
+                TrainingMode.HIKING -> "HIKING"
+                else -> when {
+                    computedSpeed >= 2.25f -> "RUNNING"
+                    computedSpeed >= 0.45f -> "WALKING"
+                    else -> "READY"
+                }
             }
-        }
-
-        val updatedRoute = if (addedDistance > 0.0 || current.route.isEmpty()) {
-            current.route + RoutePoint(
-                lat = loc.latitude,
-                lng = loc.longitude,
-                altitudeM = if (loc.hasAltitude()) loc.altitude else 0.0,
-                speedMps = computedSpeed,
-                timestampMs = loc.time
+            val updatedRoute = if (addedDistance > 0.0 || s.route.isEmpty()) {
+                s.route + RoutePoint(
+                    lat = loc.latitude,
+                    lng = loc.longitude,
+                    altitudeM = if (loc.hasAltitude()) loc.altitude else 0.0,
+                    speedMps = computedSpeed,
+                    timestampMs = loc.time
+                )
+            } else {
+                s.route
+            }
+            totalDistanceAfter = totalDistance
+            elapsedAfter = s.elapsedSec
+            s.copy(
+                distanceMeters = totalDistance,
+                currentSpeedMps = computedSpeed,
+                maxSpeedMps = maxOf(s.maxSpeedMps, computedSpeed),
+                currentPaceSecPerKm = currentPace,
+                elevationGainM = s.elevationGainM + addedElevation,
+                motionStatus = modeStatus,
+                gpsAccuracyMeters = accuracy,
+                signalQuality = quality,
+                route = updatedRoute,
+                statusNote = "GPS ±${accuracy.roundToInt()}m"
             )
-        } else {
-            current.route
         }
 
-        _telemetry.value = current.copy(
-            distanceMeters = totalDistance,
-            currentSpeedMps = computedSpeed,
-            maxSpeedMps = maxOf(current.maxSpeedMps, computedSpeed),
-            currentPaceSecPerKm = currentPace,
-            elevationGainM = current.elevationGainM + addedElevation,
-            motionStatus = modeStatus,
-            gpsAccuracyMeters = accuracy,
-            signalQuality = quality,
-            route = updatedRoute,
-            statusNote = "GPS ±${accuracy.roundToInt()}m"
-        )
-
-        checkVoiceMilestone(totalDistance, current.elapsedSec)
+        checkVoiceMilestone(totalDistanceAfter, elapsedAfter)
     }
 
     private fun computeNextMilestone(currentDistanceM: Double, intervalM: Int): Int {
@@ -377,7 +440,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
         val res = voiceCoach.speak(msg)
         val milestoneLabel = VoiceCoach.formatDistanceSpeech(milestoneM.toDouble(), useMetric)
         val note = statusFromSpeakResult(res, "Announced $milestoneLabel split")
-        _telemetry.value = _telemetry.value.copy(voiceStatus = note)
+        _telemetry.update { it.copy(voiceStatus = note) }
     }
 
     private fun statusFromSpeakResult(result: VoiceCoach.SpeakResult, successText: String): String {
@@ -396,16 +459,24 @@ class WorkoutTrackingService : Service(), SensorEventListener {
 
         when (event.sensor.type) {
             Sensor.TYPE_STEP_DETECTOR -> {
-                val updatedSteps = s.steps + 1
-                // Use calibrated stride only as supplementary measurement when GPS is poor/absent
-                val supplementaryDist = if (s.signalQuality == GpsSignalQuality.NO_SIGNAL) {
-                    s.distanceMeters + strideMeters
-                } else {
-                    s.distanceMeters
+                var addedDist = false
+                var distAfter = 0.0
+                var elapsedAfter = 0
+                _telemetry.update { state ->
+                    if (!state.isTracking || state.isPaused) return@update state
+                    // Use calibrated stride only as supplementary measurement when GPS is poor/absent
+                    val supplementaryDist = if (state.signalQuality == GpsSignalQuality.NO_SIGNAL) {
+                        addedDist = true
+                        state.distanceMeters + strideMeters
+                    } else {
+                        state.distanceMeters
+                    }
+                    distAfter = supplementaryDist
+                    elapsedAfter = state.elapsedSec
+                    state.copy(steps = state.steps + 1, distanceMeters = supplementaryDist)
                 }
-                _telemetry.value = s.copy(steps = updatedSteps, distanceMeters = supplementaryDist)
-                if (supplementaryDist > s.distanceMeters) {
-                    checkVoiceMilestone(supplementaryDist, s.elapsedSec)
+                if (addedDist) {
+                    checkVoiceMilestone(distAfter, elapsedAfter)
                 }
             }
             Sensor.TYPE_ACCELEROMETER -> {
@@ -419,23 +490,35 @@ class WorkoutTrackingService : Service(), SensorEventListener {
                 // Fallback step/activity detection if step detector sensor is absent
                 if (delta > 3.6 && now - stepPeaksCooldownMs > 300L && s.mode != TrainingMode.CYCLING) {
                     stepPeaksCooldownMs = now
-                    val updatedStatus = if (delta > 6.5 && s.mode == TrainingMode.RUNNING) "RUNNING" else s.motionStatus
-                    if (sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) == null) {
-                        val suppDist = if (s.signalQuality == GpsSignalQuality.NO_SIGNAL) {
-                            s.distanceMeters + strideMeters
+                    val hasStepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
+                    var addedDist = false
+                    var distAfter = 0.0
+                    var elapsedAfter = 0
+                    _telemetry.update { state ->
+                        if (!state.isTracking || state.isPaused) return@update state
+                        val updatedStatus = if (delta > 6.5 && state.mode == TrainingMode.RUNNING) "RUNNING" else state.motionStatus
+                        if (!hasStepDetector) {
+                            val suppDist = if (state.signalQuality == GpsSignalQuality.NO_SIGNAL) {
+                                addedDist = true
+                                state.distanceMeters + strideMeters
+                            } else {
+                                state.distanceMeters
+                            }
+                            distAfter = suppDist
+                            elapsedAfter = state.elapsedSec
+                            state.copy(
+                                steps = state.steps + 1,
+                                distanceMeters = suppDist,
+                                motionStatus = updatedStatus
+                            )
+                        } else if (updatedStatus != state.motionStatus) {
+                            state.copy(motionStatus = updatedStatus)
                         } else {
-                            s.distanceMeters
+                            state
                         }
-                        _telemetry.value = s.copy(
-                            steps = s.steps + 1,
-                            distanceMeters = suppDist,
-                            motionStatus = updatedStatus
-                        )
-                        if (suppDist > s.distanceMeters) {
-                            checkVoiceMilestone(suppDist, s.elapsedSec)
-                        }
-                    } else if (updatedStatus != s.motionStatus) {
-                        _telemetry.value = s.copy(motionStatus = updatedStatus)
+                    }
+                    if (addedDist) {
+                        checkVoiceMilestone(distAfter, elapsedAfter)
                     }
                 }
             }
@@ -451,7 +534,11 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             "FORGE ${_telemetry.value.mode.label.uppercase(Locale.US)}",
             content
         )
-        manager.notify(NOTIF_ID, notif)
+        try {
+            manager.notify(NOTIF_ID, notif)
+        } catch (_: SecurityException) {
+            // Permission may have been revoked mid-session
+        }
     }
 
     private fun stopTracking() {
@@ -460,7 +547,7 @@ class WorkoutTrackingService : Service(), SensorEventListener {
             fusedClient.removeLocationUpdates(locationCallback)
         } catch (_: Exception) {}
         sensorManager.unregisterListener(this)
-        _telemetry.value = _telemetry.value.copy(isTracking = false, isPaused = false)
+        _telemetry.update { it.copy(isTracking = false, isPaused = false) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 

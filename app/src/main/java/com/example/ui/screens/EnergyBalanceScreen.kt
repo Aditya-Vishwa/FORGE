@@ -109,8 +109,8 @@ fun EnergyBalanceScreen(
                     icon = Icons.Default.Scale,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val w = weightInput.toDoubleOrNull() ?: profile.currentWeightKg
-                        val wa = waistInput.toDoubleOrNull() ?: profile.waistCm
+                        val w = weightInput.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(25.0, 350.0) ?: profile.currentWeightKg
+                        val wa = waistInput.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(40.0, 220.0) ?: profile.waistCm
                         viewModel.recordBodyMeasurement(w, wa)
                     }
                 )

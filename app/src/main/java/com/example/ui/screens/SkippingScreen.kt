@@ -46,17 +46,21 @@ fun SkippingScreen(
     var currentSetJumps by remember { mutableIntStateOf(0) }
     var completedSets by remember { mutableIntStateOf(0) }
 
+    val latestSets by rememberUpdatedState(cfgSets)
+    val latestJumpsPerSet by rememberUpdatedState(cfgJumpsPerSet)
+    val latestRestSec by rememberUpdatedState(cfgRestSec)
+
     val sensorManager = remember {
         SkippingSensorManager(context) {
             if (isRunning && !isPaused && !isResting) {
                 totalJumps += 1
                 currentSetJumps += 1
-                if (currentSetJumps >= cfgJumpsPerSet) {
+                if (currentSetJumps >= latestJumpsPerSet) {
                     completedSets += 1
                     currentSetJumps = 0
-                    if (completedSets < cfgSets) {
+                    if (completedSets < latestSets) {
                         isResting = true
-                        restRemainingSec = cfgRestSec
+                        restRemainingSec = latestRestSec
                     }
                 }
             }

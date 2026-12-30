@@ -16,6 +16,7 @@ import com.example.notifications.ForgeNotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -38,6 +39,7 @@ class ForgeViewModel(
 
     private val rolloverMutex = Mutex()
     private val seededDeferred = CompletableDeferred<Unit>()
+    private var foodScanJob: Job? = null
 
     val profile: StateFlow<UserProfileEntity> = repository.profile
         .map { it ?: ForgeSeedData.defaultProfile }
@@ -128,7 +130,7 @@ class ForgeViewModel(
         _currentDateKey
     ) { savedWeek, csv, today ->
         val currentWeek = ForgeFormatters.weekKeyForDate(today)
-        if (savedWeek != null && savedWeek != currentWeek) {
+        if (savedWeek != currentWeek) {
             emptySet()
         } else {
             csv.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..6 }.toSet()
@@ -188,9 +190,13 @@ class ForgeViewModel(
     )
 
     val streaks: StateFlow<StreakSummary> = combine(
-        allWorkouts, allMeals, allFasts, profile, _currentDateKey
-    ) { w, m, f, p, _ ->
-        repository.computeStreaks(w, m, f, p)
+        allWorkouts,
+        allMeals,
+        allFasts,
+        combine(profile, challengeTasks) { p, t -> p to t },
+        _currentDateKey
+    ) { w, m, f, (p, t), _ ->
+        repository.computeStreaks(w, m, f, p, t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StreakSummary())
 
     val activeDietPlan: StateFlow<DietPlanEntity?> = dietPlans
@@ -287,12 +293,19 @@ class ForgeViewModel(
             // Reset weekly completed plan days when crossing into a new Monday week
             val currentWeek = ForgeFormatters.weekKeyForDate(today)
             val savedWeek = repository.prefs.trainingPlanWeekKey.first()
-            if (savedWeek != null && savedWeek != currentWeek) {
-                repository.prefs.setCompletedPlanDays(currentWeek, emptySet())
-            } else if (savedWeek == null) {
+            if (savedWeek != currentWeek) {
                 repository.prefs.setCompletedPlanDays(currentWeek, emptySet())
             }
         }
+    }
+
+    private suspend fun ensureCurrentDate(): String {
+        val activeDate = ForgeFormatters.todayKey()
+        if (activeDate != _currentDateKey.value) {
+            seededDeferred.await()
+            handleDayRolloverLocked()
+        }
+        return activeDate
     }
 
     fun updateTrainingCoachSetup(
@@ -416,11 +429,14 @@ class ForgeViewModel(
     }
 
     fun resetFoodScan() {
+        foodScanJob?.cancel()
+        foodScanJob = null
         _foodScanState.value = FoodScanUiState.Idle
     }
 
     fun analyzeFoodPhoto(bitmap: Bitmap) {
-        viewModelScope.launch {
+        foodScanJob?.cancel()
+        foodScanJob = viewModelScope.launch {
             _foodScanState.value = FoodScanUiState.Analyzing
             try {
                 val estimate = aiService.analyzeFoodImage(bitmap)
@@ -439,7 +455,8 @@ class ForgeViewModel(
     }
 
     fun logMeal(meal: MealLogEntity) = viewModelScope.launch {
-        repository.logMeal(meal)
+        val activeDate = ensureCurrentDate()
+        repository.logMeal(meal.copy(dateKey = activeDate))
         _snackbarMessage.value = "Logged ${meal.foodName} (${meal.calories} kcal)"
     }
 
@@ -454,19 +471,15 @@ class ForgeViewModel(
 
     fun addWater(ml: Int) = viewModelScope.launch {
         if (ml <= 0) return@launch
-        val activeDate = ForgeFormatters.todayKey()
-        if (activeDate != _currentDateKey.value) {
-            seededDeferred.await()
-            handleDayRolloverLocked()
-        }
+        val activeDate = ensureCurrentDate()
         repository.addWater(ml, activeDate)
         _snackbarMessage.value = "Added $ml ml water"
     }
 
     fun undoLastWater() = viewModelScope.launch {
-        val latest = todayWaterLogs.value.firstOrNull() ?: return@launch
-        repository.deleteWaterLog(latest)
-        _snackbarMessage.value = "Removed last entry (${latest.amountMl} ml)"
+        val activeDate = ensureCurrentDate()
+        val removed = repository.undoLastWater(activeDate) ?: return@launch
+        _snackbarMessage.value = "Removed last entry (${removed.amountMl} ml)"
     }
 
     fun deleteWaterLog(log: WaterLogEntity) = viewModelScope.launch {
@@ -481,11 +494,7 @@ class ForgeViewModel(
     }
 
     fun resetTodayWater() = viewModelScope.launch {
-        val activeDate = ForgeFormatters.todayKey()
-        if (activeDate != _currentDateKey.value) {
-            seededDeferred.await()
-            handleDayRolloverLocked()
-        }
+        val activeDate = ensureCurrentDate()
         repository.resetTodayWater(activeDate)
         _snackbarMessage.value = "Today's water log cleared"
     }
@@ -523,7 +532,8 @@ class ForgeViewModel(
         workout: WorkoutSessionEntity,
         strengthSets: List<StrengthSetEntity> = emptyList()
     ) = viewModelScope.launch {
-        repository.saveWorkout(workout, strengthSets)
+        val activeDate = ensureCurrentDate()
+        repository.saveWorkout(workout.copy(dateKey = activeDate), strengthSets)
         _snackbarMessage.value = "Saved ${workout.title}"
     }
 
@@ -559,6 +569,7 @@ class ForgeViewModel(
     }
 
     fun recordBodyMeasurement(weightKg: Double, waistCm: Double) = viewModelScope.launch {
+        ensureCurrentDate()
         repository.saveBodyMeasurement(weightKg, waistCm)
         _snackbarMessage.value = "Recorded body metrics"
     }
@@ -572,6 +583,7 @@ class ForgeViewModel(
     }
 
     fun toggleChallengeTask(task: DailyChallengeTaskEntity) = viewModelScope.launch {
+        ensureCurrentDate()
         repository.toggleChallengeTask(task)
     }
 

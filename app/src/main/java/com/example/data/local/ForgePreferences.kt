@@ -173,4 +173,14 @@ class ForgePreferences(private val context: Context) {
             it[Keys.EXERCISE_REPLACEMENTS_JSON] = json
         }
     }
+
+    suspend fun resetProgressPrefs(todayKey: String, currentWeekKey: String) {
+        context.forgeDataStore.edit {
+            it[Keys.SELECTED_CHALLENGE_DAY] = 1
+            it[Keys.LAST_ACTIVE_DATE_KEY] = todayKey
+            it[Keys.TRAINING_PLAN_WEEK_KEY] = currentWeekKey
+            it[Keys.COMPLETED_PLAN_DAYS_CSV] = ""
+            it[Keys.EXERCISE_REPLACEMENTS_JSON] = "{}"
+        }
+    }
 }

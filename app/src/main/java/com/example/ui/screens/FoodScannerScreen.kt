@@ -5,8 +5,9 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -46,6 +47,8 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 @Composable
 fun FoodScannerScreen(
@@ -79,20 +82,12 @@ fun FoodScannerScreen(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val bmp = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val src = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(src) { decoder, _, _ -> decoder.isMutableRequired = true }
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-                }
-            } catch (_: Exception) {
-                null
-            }
+            val bmp = decodeBoundedBitmap(context.contentResolver, uri, maxDimension = 1024)
             if (bmp != null) {
                 capturedBitmap = bmp
                 viewModel.analyzeFoodPhoto(bmp)
+            } else {
+                viewModel.postMessage("Could not load that image. Please try another photo.")
             }
         }
     }
@@ -203,14 +198,31 @@ fun FoodScannerScreen(
                             ContextCompat.getMainExecutor(context),
                             object : ImageCapture.OnImageCapturedCallback() {
                                 override fun onCaptureSuccess(image: ImageProxy) {
-                                    val buffer = image.planes[0].buffer
-                                    val bytes = ByteArray(buffer.remaining())
-                                    buffer.get(bytes)
-                                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    image.close()
+                                    val bitmap = try {
+                                        val buffer = image.planes[0].buffer
+                                        val bytes = ByteArray(buffer.remaining())
+                                        buffer.get(bytes)
+                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                        val opts = BitmapFactory.Options().apply {
+                                            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, 1024)
+                                        }
+                                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                                        if (decoded != null) {
+                                            rotateBitmapIfNeeded(decoded, image.imageInfo.rotationDegrees)
+                                        } else {
+                                            null
+                                        }
+                                    } catch (_: Exception) {
+                                        null
+                                    } finally {
+                                        image.close()
+                                    }
                                     if (bitmap != null) {
                                         capturedBitmap = bitmap
                                         viewModel.analyzeFoodPhoto(bitmap)
+                                    } else {
+                                        viewModel.postMessage("Could not process captured photo. Please try again.")
                                     }
                                 }
 
@@ -305,19 +317,31 @@ fun FoodScannerScreen(
                             steps = 10,
                             colors = SliderDefaults.colors(thumbColor = ForgeRed, activeTrackColor = ForgeRed)
                         )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MealType.entries.forEach { mt ->
-                                val sel = mt == selectedMealType
-                                Surface(
-                                    color = if (sel) ForgeRed else ForgeSurfaceElevated,
-                                    shape = MaterialTheme.shapes.extraSmall,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .clickable { selectedMealType = mt }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(mt.label.take(5).uppercase(), style = MaterialTheme.typography.labelSmall, color = ForgeWhite)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            MealType.entries.chunked(2).forEach { rowItems ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowItems.forEach { mt ->
+                                        val sel = mt == selectedMealType
+                                        Surface(
+                                            color = if (sel) ForgeRed else ForgeSurfaceElevated,
+                                            shape = MaterialTheme.shapes.extraSmall,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .clickable { selectedMealType = mt }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = mt.label.uppercase(Locale.US),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ForgeWhite,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -356,5 +380,66 @@ fun FoodScannerScreen(
                 }
             }
         }
+    }
+}
+
+private fun computeInSampleSize(width: Int, height: Int, maxDimension: Int): Int {
+    var sample = 1
+    var longest = max(width, height)
+    while (longest / sample > maxDimension * 2) {
+        sample *= 2
+    }
+    return sample.coerceAtLeast(1)
+}
+
+private fun rotateBitmapIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+    if (rotationDegrees % 360 == 0) return bitmap
+    val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+    return try {
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated != bitmap) bitmap.recycle()
+        rotated
+    } catch (_: OutOfMemoryError) {
+        bitmap
+    }
+}
+
+private fun decodeBoundedBitmap(
+    resolver: android.content.ContentResolver,
+    uri: Uri,
+    maxDimension: Int
+): Bitmap? {
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val src = ImageDecoder.createSource(resolver, uri)
+            ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                decoder.isMutableRequired = true
+                val w = info.size.width
+                val h = info.size.height
+                val largest = max(w, h)
+                if (largest > maxDimension) {
+                    val scale = maxDimension.toFloat() / largest.toFloat()
+                    decoder.setTargetSize(
+                        (w * scale).roundToInt().coerceAtLeast(1),
+                        (h * scale).roundToInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+            }
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+        }
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
     }
 }

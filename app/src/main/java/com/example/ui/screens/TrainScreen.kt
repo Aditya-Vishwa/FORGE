@@ -436,7 +436,8 @@ private fun AddCustomModeDialog(
             TextButton(
                 onClick = {
                     if (name.isNotBlank()) {
-                        onSave(name.trim(), category.trim().ifBlank { "Custom" }, metric.trim().ifBlank { "Minutes" }, goalText.toDoubleOrNull() ?: 30.0)
+                        val parsedGoal = goalText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 30.0
+                        onSave(name.trim(), category.trim().ifBlank { "Custom" }, metric.trim().ifBlank { "Minutes" }, parsedGoal)
                     }
                 }
             ) {

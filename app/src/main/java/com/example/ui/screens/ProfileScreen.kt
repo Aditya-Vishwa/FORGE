@@ -247,10 +247,10 @@ fun ProfileScreen(
                                 name = name.trim().ifBlank { "Athlete" },
                                 age = (ageText.toIntOrNull() ?: profile.age).coerceIn(13, 100),
                                 sex = sex,
-                                heightCm = (heightText.toDoubleOrNull() ?: profile.heightCm).coerceIn(100.0, 250.0),
-                                currentWeightKg = (weightText.toDoubleOrNull() ?: profile.currentWeightKg).coerceIn(30.0, 250.0),
-                                targetWeightKg = (targetWeightText.toDoubleOrNull() ?: profile.targetWeightKg).coerceIn(30.0, 250.0),
-                                waistCm = (waistText.toDoubleOrNull() ?: profile.waistCm).coerceIn(40.0, 200.0),
+                                heightCm = (heightText.toDoubleOrNull()?.takeIf { it.isFinite() } ?: profile.heightCm).coerceIn(100.0, 250.0),
+                                currentWeightKg = (weightText.toDoubleOrNull()?.takeIf { it.isFinite() } ?: profile.currentWeightKg).coerceIn(30.0, 250.0),
+                                targetWeightKg = (targetWeightText.toDoubleOrNull()?.takeIf { it.isFinite() } ?: profile.targetWeightKg).coerceIn(30.0, 250.0),
+                                waistCm = (waistText.toDoubleOrNull()?.takeIf { it.isFinite() } ?: profile.waistCm).coerceIn(40.0, 200.0),
                                 activityLevel = activityLevel.key,
                                 fitnessGoal = goal.key,
                                 currentTrainingPlan = com.example.domain.TrainingCoachEngine.goalProfile(goal).recommendedSplit,
@@ -337,7 +337,8 @@ fun ProfileScreen(
                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                     data = Uri.fromParts("package", context.packageName, null)
                                 }
-                                context.startActivity(intent)
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { viewModel.postMessage("Could not open alarm settings on this device.") }
                             }
                         )
                     }
@@ -450,7 +451,8 @@ fun ProfileScreen(
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.fromParts("package", context.packageName, null)
                         }
-                        context.startActivity(intent)
+                        runCatching { context.startActivity(intent) }
+                            .onFailure { viewModel.postMessage("Could not open app settings on this device.") }
                     }
                 )
             }
@@ -498,7 +500,11 @@ fun ProfileScreen(
                         putExtra(Intent.EXTRA_SUBJECT, "FORGE Backup ${ForgeFormatters.todayKey()}")
                         putExtra(Intent.EXTRA_TEXT, json)
                     }
-                    context.startActivity(Intent.createChooser(share, "Share FORGE Backup"))
+                    runCatching {
+                        context.startActivity(Intent.createChooser(share, "Share FORGE Backup"))
+                    }.onFailure {
+                        viewModel.postMessage("No app available to share backup file.")
+                    }
                     viewModel.clearExportPreview()
                 }) { Text("SHARE", color = ForgeRed, style = MaterialTheme.typography.labelLarge) }
             },

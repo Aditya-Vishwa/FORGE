@@ -164,7 +164,10 @@ fun ForgeApp(viewModel: ForgeViewModel) {
                                             currentScreen = AppScreen.GPS_WORKOUT
                                         },
                                         onOpenSkipping = { currentScreen = AppScreen.SKIPPING },
-                                        onOpenStrength = { currentScreen = AppScreen.STRENGTH },
+                                        onOpenStrength = {
+                                            activePlannedDay = null
+                                            currentScreen = AppScreen.STRENGTH
+                                        },
                                         onOpenCycling = {
                                             activeGpsMode = TrainingMode.CYCLING
                                             currentScreen = AppScreen.GPS_WORKOUT

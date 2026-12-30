@@ -50,23 +50,27 @@ class ForgeRepository(
     }
 
     suspend fun saveBodyMeasurement(weightKg: Double, waistCm: Double) {
+        if (!weightKg.isFinite() || weightKg <= 0.0 || !waistCm.isFinite() || waistCm <= 0.0) return
+        val safeWeight = weightKg.coerceIn(25.0, 350.0)
+        val safeWaist = waistCm.coerceIn(40.0, 220.0)
         val today = ForgeFormatters.todayKey()
         dao.insertBodyMeasurement(
             BodyMeasurementEntity(
                 dateKey = today,
-                weightKg = weightKg,
-                waistCm = waistCm
+                weightKg = safeWeight,
+                waistCm = safeWaist
             )
         )
         val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
-        dao.upsertProfile(current.copy(currentWeightKg = weightKg, waistCm = waistCm))
+        dao.upsertProfile(current.copy(currentWeightKg = safeWeight, waistCm = safeWaist))
     }
 
     suspend fun saveStepCalibration(strideMeters: Double) {
+        val safeStride = strideMeters.takeIf { it.isFinite() } ?: 0.76
         val current = dao.getProfileOnce() ?: ForgeSeedData.defaultProfile
         dao.upsertProfile(
             current.copy(
-                stepLengthMeters = strideMeters.coerceIn(0.4, 1.5),
+                stepLengthMeters = safeStride.coerceIn(0.4, 1.5),
                 stepCalibrated = true
             )
         )
@@ -106,8 +110,10 @@ class ForgeRepository(
         dao.deleteWaterLog(log)
     }
 
-    suspend fun undoLastWater(dateKey: String = ForgeFormatters.todayKey()) {
-        dao.deleteLatestWaterLogForDate(dateKey)
+    suspend fun undoLastWater(dateKey: String = ForgeFormatters.todayKey()): WaterLogEntity? {
+        val latest = dao.getLatestWaterLogForDate(dateKey) ?: return null
+        dao.deleteWaterLog(latest)
+        return latest
     }
 
     suspend fun updateWaterTarget(targetMl: Int) {
@@ -121,6 +127,7 @@ class ForgeRepository(
 
     suspend fun startFast(scheduleId: String, label: String, fastingHours: Int): Long {
         val now = System.currentTimeMillis()
+        dao.closeOpenFasts(now)
         val end = now + fastingHours * 3600_000L
         return dao.insertFast(
             FastingSessionEntity(
@@ -130,17 +137,21 @@ class ForgeRepository(
                 startTimeMs = now,
                 targetEndTimeMs = end,
                 endTimeMs = null,
-                isCompleted = false
+                isCompleted = false,
+                status = "active"
             )
         )
     }
 
     suspend fun endActiveFast(session: FastingSessionEntity, markCompleted: Boolean) {
         val now = System.currentTimeMillis()
+        val actualMin = ((now - session.startTimeMs).coerceAtLeast(0L) / 60_000L).toInt()
         dao.updateFast(
             session.copy(
                 endTimeMs = now,
-                isCompleted = markCompleted
+                isCompleted = markCompleted,
+                status = if (markCompleted) "completed" else "ended_early",
+                actualDurationMin = actualMin
             )
         )
         refreshAchievements()
@@ -158,6 +169,11 @@ class ForgeRepository(
 
     suspend fun deleteDietPlan(plan: DietPlanEntity) {
         dao.deleteDietPlan(plan)
+        if (plan.isActive) {
+            dao.observeDietPlans().first().firstOrNull()?.let { remaining ->
+                dao.activateDietPlan(remaining.id)
+            }
+        }
     }
 
     suspend fun saveWorkout(
@@ -173,6 +189,7 @@ class ForgeRepository(
     }
 
     suspend fun deleteWorkout(workout: WorkoutSessionEntity) {
+        dao.deleteSetsForWorkout(workout.id)
         dao.deleteWorkout(workout)
     }
 
@@ -249,20 +266,25 @@ class ForgeRepository(
         workouts: List<WorkoutSessionEntity>,
         meals: List<MealLogEntity>,
         fasts: List<FastingSessionEntity>,
-        profile: UserProfileEntity?
+        profile: UserProfileEntity?,
+        tasks: List<DailyChallengeTaskEntity> = emptyList()
     ): StreakSummary {
         val workoutDays = workouts.map { it.dateKey }.toSet()
         val runningDays = workouts.filter { it.mode == "running" || it.mode == "walking" }.map { it.dateKey }.toSet()
         val mealDays = meals.map { it.dateKey }.toSet()
         val fastDays = fasts.filter { it.isCompleted }.map {
-            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it.endTimeMs ?: it.startTimeMs))
+            ForgeFormatters.dateKeyForTime(it.endTimeMs ?: it.startTimeMs)
         }.toSet()
+        val completedTaskDays = tasks
+            .filter { it.isCompleted && !it.completedDateKey.isNullOrBlank() }
+            .mapNotNull { it.completedDateKey }
+            .toSet()
 
         val activeDays = when (profile?.qualifiedDayRule) {
             "workout_only" -> workoutDays
             "nutrition_only" -> mealDays
             "both" -> workoutDays.intersect(mealDays)
-            else -> workoutDays + mealDays + fastDays
+            else -> workoutDays + completedTaskDays + mealDays + fastDays
         }
 
         val allowRestDays = profile?.allowRestDaysInStreak ?: true
@@ -306,7 +328,8 @@ class ForgeRepository(
         val meals = dao.observeAllMeals().first()
         val fasts = dao.observeAllFasts().first()
         val profile = dao.getProfileOnce()
-        val streaks = computeStreaks(workouts, meals, fasts, profile)
+        val tasks = dao.observeAllChallengeTasks().first()
+        val streaks = computeStreaks(workouts, meals, fasts, profile, tasks)
         val totalDistanceM = workouts.sumOf { it.distanceMeters }.toInt()
         val maxSingleRunM = workouts.maxOfOrNull { it.distanceMeters }?.toInt() ?: 0
         val trackingDays = meals.map { it.dateKey }.distinct().size
@@ -401,5 +424,7 @@ class ForgeRepository(
         dao.clearMeasurements()
         dao.resetTasks()
         dao.resetAchievements()
+        val today = ForgeFormatters.todayKey()
+        prefs.resetProgressPrefs(today, ForgeFormatters.weekKeyForDate(today))
     }
 }

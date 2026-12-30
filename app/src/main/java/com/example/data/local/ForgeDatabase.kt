@@ -38,12 +38,43 @@ abstract class ForgeDatabase : RoomDatabase() {
         private var INSTANCE: ForgeDatabase? = null
         private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        private fun addColumnIfMissing(
+            db: SupportSQLiteDatabase,
+            table: String,
+            column: String,
+            definition: String
+        ) {
+            val cursor = db.query("PRAGMA table_info(`$table`)")
+            var exists = false
+            cursor.use { c ->
+                val nameIdx = c.getColumnIndex("name")
+                while (c.moveToNext()) {
+                    if (nameIdx >= 0 && c.getString(nameIdx) == column) {
+                        exists = true
+                        break
+                    }
+                }
+            }
+            if (!exists) {
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` $definition")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN daysMask INTEGER NOT NULL DEFAULT 127")
-                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN vibrate INTEGER NOT NULL DEFAULT 1")
-                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN soundEnabled INTEGER NOT NULL DEFAULT 1")
-                db.execSQL("ALTER TABLE notification_prefs ADD COLUMN highPriority INTEGER NOT NULL DEFAULT 0")
+                addColumnIfMissing(db, "notification_prefs", "daysMask", "INTEGER NOT NULL DEFAULT 127")
+                addColumnIfMissing(db, "notification_prefs", "vibrate", "INTEGER NOT NULL DEFAULT 1")
+                addColumnIfMissing(db, "notification_prefs", "soundEnabled", "INTEGER NOT NULL DEFAULT 1")
+                addColumnIfMissing(db, "notification_prefs", "highPriority", "INTEGER NOT NULL DEFAULT 0")
+
+                addColumnIfMissing(db, "food_items", "cuisine", "TEXT NOT NULL DEFAULT 'International'")
+                addColumnIfMissing(db, "food_items", "dietTag", "TEXT NOT NULL DEFAULT 'non_vegetarian'")
+                addColumnIfMissing(db, "food_items", "sourceLabel", "TEXT NOT NULL DEFAULT 'verified_db'")
+
+                addColumnIfMissing(db, "fasting_sessions", "zoneId", "TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "fasting_sessions", "status", "TEXT NOT NULL DEFAULT 'active'")
+                addColumnIfMissing(db, "fasting_sessions", "actualDurationMin", "INTEGER NOT NULL DEFAULT 0")
+                addColumnIfMissing(db, "fasting_sessions", "earlyEndReason", "TEXT NOT NULL DEFAULT ''")
             }
         }
 

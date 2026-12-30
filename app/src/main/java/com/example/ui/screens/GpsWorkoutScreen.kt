@@ -92,11 +92,13 @@ fun GpsWorkoutScreen(
         val coarseOk = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         hasLocationPermission = fineOk || coarseOk
         if (!hasLocationPermission) {
-            permissionDeniedNote = "Location permission denied — tracking will use motion sensors and calibrated stride length only."
+            permissionDeniedNote = "Location permission is required to start live GPS tracking."
+            viewModel.postMessage("Location permission denied — allow location to start GPS tracking")
         } else {
             permissionDeniedNote = null
+            startTrackingService(context, mode, profile.currentWeightKg, profile.stepLengthMeters, voiceInterval, profile.useMetric)
+                ?.let { err -> viewModel.postMessage(err) }
         }
-        startTrackingService(context, mode, profile.currentWeightKg, profile.stepLengthMeters, voiceInterval, profile.useMetric)
     }
 
     fun requestAndStart() {
@@ -117,6 +119,7 @@ fun GpsWorkoutScreen(
         }
         if (needed.isEmpty()) {
             startTrackingService(context, mode, profile.currentWeightKg, profile.stepLengthMeters, voiceInterval, profile.useMetric)
+                ?.let { err -> viewModel.postMessage(err) }
         } else {
             permissionLauncher.launch(needed.toTypedArray())
         }
@@ -255,11 +258,13 @@ fun GpsWorkoutScreen(
                     TextButton(
                         onClick = {
                             if (telemetry.isTracking) {
-                                context.startService(
-                                    Intent(context, WorkoutTrackingService::class.java).apply {
-                                        action = WorkoutTrackingService.ACTION_TEST_VOICE
-                                    }
-                                )
+                                runCatching {
+                                    context.startService(
+                                        Intent(context, WorkoutTrackingService::class.java).apply {
+                                            action = WorkoutTrackingService.ACTION_TEST_VOICE
+                                        }
+                                    )
+                                }
                                 if (previewVoiceCoach.isMediaMuted()) {
                                     viewModel.postMessage("Media volume is muted — turn volume up to hear voice splits")
                                 }
@@ -304,12 +309,14 @@ fun GpsWorkoutScreen(
                                 .clickable {
                                     viewModel.setVoiceInterval(m)
                                     if (telemetry.isTracking) {
-                                        context.startService(
-                                            Intent(context, WorkoutTrackingService::class.java).apply {
-                                                action = WorkoutTrackingService.ACTION_UPDATE_VOICE_INTERVAL
-                                                putExtra(WorkoutTrackingService.EXTRA_VOICE_INTERVAL_M, m)
-                                            }
-                                        )
+                                        runCatching {
+                                            context.startService(
+                                                Intent(context, WorkoutTrackingService::class.java).apply {
+                                                    action = WorkoutTrackingService.ACTION_UPDATE_VOICE_INTERVAL
+                                                    putExtra(WorkoutTrackingService.EXTRA_VOICE_INTERVAL_M, m)
+                                                }
+                                            )
+                                        }
                                     } else {
                                         localVoiceStatus = if (m > 0) {
                                             "Will announce every ${VoiceCoach.formatDistanceSpeech(m.toDouble(), profile.useMetric)}"
@@ -360,7 +367,9 @@ fun GpsWorkoutScreen(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val action = if (telemetry.isPaused) WorkoutTrackingService.ACTION_RESUME else WorkoutTrackingService.ACTION_PAUSE
-                            context.startService(Intent(context, WorkoutTrackingService::class.java).apply { this.action = action })
+                            runCatching {
+                                context.startService(Intent(context, WorkoutTrackingService::class.java).apply { this.action = action })
+                            }
                         }
                     )
                     ForgePrimaryButton(
@@ -370,9 +379,11 @@ fun GpsWorkoutScreen(
                         testTag = "gps_finish_button",
                         onClick = {
                             val snapshot = telemetry
-                            context.startService(Intent(context, WorkoutTrackingService::class.java).apply {
-                                action = WorkoutTrackingService.ACTION_STOP
-                            })
+                            runCatching {
+                                context.startService(Intent(context, WorkoutTrackingService::class.java).apply {
+                                    action = WorkoutTrackingService.ACTION_STOP
+                                })
+                            }
                             if (snapshot.elapsedSec >= 3) {
                                 viewModel.saveWorkout(
                                     WorkoutSessionEntity(
@@ -434,7 +445,7 @@ private fun startTrackingService(
     strideM: Double,
     voiceIntervalM: Int,
     useMetric: Boolean
-) {
+): String? {
     val intent = Intent(context, WorkoutTrackingService::class.java).apply {
         action = WorkoutTrackingService.ACTION_START
         putExtra(WorkoutTrackingService.EXTRA_MODE, mode.key)
@@ -443,7 +454,14 @@ private fun startTrackingService(
         putExtra(WorkoutTrackingService.EXTRA_VOICE_INTERVAL_M, voiceIntervalM)
         putExtra(WorkoutTrackingService.EXTRA_USE_METRIC, useMetric)
     }
-    ContextCompat.startForegroundService(context, intent)
+    return try {
+        ContextCompat.startForegroundService(context, intent)
+        null
+    } catch (_: SecurityException) {
+        "Location permission is required to start GPS tracking."
+    } catch (_: IllegalStateException) {
+        "Could not start tracking service right now. Please try again."
+    }
 }
 
 @Composable
@@ -461,7 +479,7 @@ private fun StepCalibrationDialog(
         onDispose { calManager.stop() }
     }
 
-    val knownDistM = distanceText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 50.0
+    val knownDistM = distanceText.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceAtLeast(1.0) ?: 50.0
     val calculatedStride = if (countedSteps > 0) knownDistM / countedSteps else 0.76
 
     AlertDialog(

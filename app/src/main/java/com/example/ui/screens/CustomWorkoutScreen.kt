@@ -22,6 +22,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ForgeViewModel
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun CustomWorkoutScreen(
@@ -85,7 +86,7 @@ fun CustomWorkoutScreen(
                     if (elapsedSec > 0) {
                         viewModel.saveWorkout(
                             WorkoutSessionEntity(
-                                mode = modeTitle.lowercase(),
+                                mode = modeTitle.lowercase(Locale.US),
                                 title = modeTitle,
                                 dateKey = ForgeFormatters.todayKey(),
                                 startTimeMs = System.currentTimeMillis() - elapsedSec * 1000L,

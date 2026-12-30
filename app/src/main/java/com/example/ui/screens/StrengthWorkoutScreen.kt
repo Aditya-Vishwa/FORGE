@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -199,7 +200,7 @@ fun StrengthWorkoutScreen(
 
         item { ForgeSectionHeader(title = if (plannedDay != null) "Guided Plan Exercises" else "Exercise Library", subtitle = librarySubtitle) }
 
-        items(library, key = { "${it.name}_${it.muscleGroup}" }) { ex ->
+        itemsIndexed(library, key = { idx, it -> "${it.name}_${it.muscleGroup}_$idx" }) { _, ex ->
             val meta = plannedMetaByName[ex.name]
             val exUsesWeight = ex.category.usesWeight
             var repsText by remember(ex.name) { mutableStateOf(ex.defaultReps.toString()) }
@@ -287,7 +288,7 @@ fun StrengthWorkoutScreen(
                                 id = System.nanoTime(),
                                 exerciseName = ex.name,
                                 reps = repsText.toIntOrNull()?.coerceAtLeast(1) ?: ex.defaultReps,
-                                weightKg = weightText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                                weightKg = weightText.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
                                 restSec = ex.defaultRestSec
                             )
                             restCountdown = ex.defaultRestSec

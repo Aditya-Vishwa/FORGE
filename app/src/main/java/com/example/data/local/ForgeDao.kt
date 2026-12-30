@@ -65,6 +65,9 @@ interface ForgeDao {
     @Delete
     suspend fun deleteWaterLog(log: WaterLogEntity)
 
+    @Query("SELECT * FROM water_logs WHERE dateKey = :dateKey ORDER BY timestampMs DESC, id DESC LIMIT 1")
+    suspend fun getLatestWaterLogForDate(dateKey: String): WaterLogEntity?
+
     @Query("DELETE FROM water_logs WHERE id = (SELECT id FROM water_logs WHERE dateKey = :dateKey ORDER BY timestampMs DESC, id DESC LIMIT 1)")
     suspend fun deleteLatestWaterLogForDate(dateKey: String)
 
@@ -83,6 +86,9 @@ interface ForgeDao {
 
     @Update
     suspend fun updateFast(session: FastingSessionEntity)
+
+    @Query("UPDATE fasting_sessions SET endTimeMs = :nowMs, isCompleted = 0, status = 'replaced', actualDurationMin = MAX(0, CAST((:nowMs - startTimeMs) / 60000 AS INTEGER)) WHERE endTimeMs IS NULL")
+    suspend fun closeOpenFasts(nowMs: Long)
 
     // Diet plans
     @Query("SELECT * FROM diet_plans ORDER BY isActive DESC, name ASC")
@@ -125,6 +131,9 @@ interface ForgeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStrengthSets(sets: List<StrengthSetEntity>)
+
+    @Query("DELETE FROM strength_sets WHERE workoutId = :workoutId")
+    suspend fun deleteSetsForWorkout(workoutId: Int)
 
     // Custom training modes
     @Query("SELECT * FROM custom_training_modes ORDER BY name ASC")

@@ -125,6 +125,8 @@ object ForgeFormatters {
 
     fun todayKey(): String = dateKeyFmt().format(Date())
 
+    fun dateKeyForTime(millis: Long): String = dateKeyFmt().format(Date(millis))
+
     fun dateKeyDaysAgo(daysAgo: Int): String {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -daysAgo)

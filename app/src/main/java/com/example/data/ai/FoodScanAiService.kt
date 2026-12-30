@@ -158,20 +158,25 @@ class FoodScanAiService {
             "confidenceNote",
             "Estimate only — hidden oils, sauces, and exact gram weights cannot be measured visually."
         )
-        val arr = root.getJSONArray("items")
+        val arr = root.optJSONArray("items")
+            ?: throw IllegalStateException("AI model response did not include any food items.")
+        fun safeNonNegativeDouble(obj: JSONObject, key: String): Double {
+            val value = obj.optDouble(key, 0.0)
+            return if (value.isFinite()) value.coerceAtLeast(0.0) else 0.0
+        }
         val items = mutableListOf<ScannedFoodItem>()
         for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
+            val obj = arr.optJSONObject(i) ?: continue
             items += ScannedFoodItem(
                 name = obj.optString("name", "Food item"),
                 portionDescription = obj.optString("portionDescription", "1 serving"),
                 calories = obj.optInt("calories", 0).coerceAtLeast(0),
-                proteinG = obj.optDouble("proteinG", 0.0).coerceAtLeast(0.0),
-                carbsG = obj.optDouble("carbsG", 0.0).coerceAtLeast(0.0),
-                fatG = obj.optDouble("fatG", 0.0).coerceAtLeast(0.0),
-                fibreG = obj.optDouble("fibreG", 0.0).coerceAtLeast(0.0),
-                sugarG = obj.optDouble("sugarG", 0.0).coerceAtLeast(0.0),
-                sodiumMg = obj.optDouble("sodiumMg", 0.0).coerceAtLeast(0.0),
+                proteinG = safeNonNegativeDouble(obj, "proteinG"),
+                carbsG = safeNonNegativeDouble(obj, "carbsG"),
+                fatG = safeNonNegativeDouble(obj, "fatG"),
+                fibreG = safeNonNegativeDouble(obj, "fibreG"),
+                sugarG = safeNonNegativeDouble(obj, "sugarG"),
+                sodiumMg = safeNonNegativeDouble(obj, "sodiumMg"),
             )
         }
         return ScannedFoodEstimate(
