@@ -218,6 +218,35 @@ object ForgeFormatters {
     }
 
     /**
+     * Returns the yyyy-MM-dd date key for the given Monday-based day index (0..6)
+     * within the same week as anchorDateKey.
+     */
+    fun dateKeyForWeekDay(anchorDateKey: String, mondayBasedDayIndex: Int): String {
+        val anchorIdx = dayOfWeekMondayIndex(anchorDateKey)
+        val parsed = runCatching { dateKeyFmt().parse(anchorDateKey) }.getOrNull() ?: Date()
+        val cal = Calendar.getInstance().apply {
+            time = parsed
+            add(Calendar.DAY_OF_YEAR, mondayBasedDayIndex.coerceIn(0, 6) - anchorIdx)
+        }
+        return dateKeyFmt().format(cal.time)
+    }
+
+    /**
+     * Returns current timestamp when dateKey is today, otherwise noon local time on that date.
+     */
+    fun startTimeForDateKey(dateKey: String, todayKey: String = todayKey()): Long {
+        if (dateKey == todayKey) return System.currentTimeMillis()
+        val parsed = runCatching { dateKeyFmt().parse(dateKey) }.getOrNull() ?: return System.currentTimeMillis()
+        return Calendar.getInstance().apply {
+            time = parsed
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    /**
      * Milliseconds until 00:00:01 local time on the next calendar day.
      */
     fun msUntilNextMidnight(): Long {

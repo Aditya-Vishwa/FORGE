@@ -243,7 +243,8 @@ fun PlannedDayDetailCard(
     onStartWorkout: () -> Unit,
     onToggleComplete: () -> Unit,
     onPreviewExercise: (PlannedExercise) -> Unit,
-    onSwapExercise: (PlannedExercise) -> Unit
+    onSwapExercise: (PlannedExercise) -> Unit,
+    estimatedKcal: Int = 0
 ) {
     var expanded by remember(day.dayIndex, day.title) { mutableStateOf(true) }
 
@@ -292,7 +293,8 @@ fun PlannedDayDetailCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (day.estimatedMinutes > 0) {
-                        "~${day.estimatedMinutes} min · ${day.exercises.size} exercise${if (day.exercises.size == 1) "" else "s"}"
+                        val base = "~${day.estimatedMinutes} min · ${day.exercises.size} exercise${if (day.exercises.size == 1) "" else "s"}"
+                        if (estimatedKcal > 0) "$base · ~$estimatedKcal kcal" else base
                     } else {
                         "Recovery & sleep priority"
                     },

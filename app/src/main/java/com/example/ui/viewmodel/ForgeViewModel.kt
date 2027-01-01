@@ -383,12 +383,18 @@ class ForgeViewModel(
     }
 
     fun togglePlanDayCompleted(dayIndex: Int) = viewModelScope.launch {
-        val weekKey = ForgeFormatters.weekKeyForDate(_currentDateKey.value)
+        val activeDate = ensureCurrentDate()
+        val weekKey = ForgeFormatters.weekKeyForDate(activeDate)
         val savedWeek = repository.prefs.trainingPlanWeekKey.first()
         val current = if (savedWeek == weekKey) {
             repository.prefs.completedPlanDaysCsv.first()
                 .split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableSet()
         } else mutableSetOf()
+
+        val tag = "plan_day:$weekKey:$dayIndex"
+        val targetDateKey = ForgeFormatters.dateKeyForWeekDay(activeDate, dayIndex)
+        val plannedDay = weeklyTrainingPlan.value.days.firstOrNull { it.dayIndex == dayIndex }
+        val existingAll = repository.allWorkouts.first()
 
         val added = if (dayIndex in current) {
             current.remove(dayIndex); false
@@ -396,16 +402,52 @@ class ForgeViewModel(
             current.add(dayIndex); true
         }
         repository.prefs.setCompletedPlanDays(weekKey, current)
-        _snackbarMessage.value = if (added) "Workout marked completed!" else "Workout marked remaining"
+
+        if (added) {
+            if (plannedDay != null && !plannedDay.isRestDay && plannedDay.estimatedMinutes > 0) {
+                val alreadyLogged = existingAll.any { w ->
+                    w.notes == tag || (w.dateKey == targetDateKey && w.title == plannedDay.title)
+                }
+                if (!alreadyLogged) {
+                    val userWeight = profile.value.currentWeightKg
+                    val estKcal = EnergyBalanceCalculator.estimateCardioCalories(
+                        mode = plannedDay.recommendedMode,
+                        durationSec = plannedDay.estimatedMinutes * 60,
+                        weightKg = userWeight
+                    )
+                    repository.saveWorkout(
+                        WorkoutSessionEntity(
+                            mode = plannedDay.recommendedMode.key,
+                            title = plannedDay.title,
+                            dateKey = targetDateKey,
+                            startTimeMs = ForgeFormatters.startTimeForDateKey(targetDateKey, activeDate),
+                            durationSec = plannedDay.estimatedMinutes * 60,
+                            caloriesBurned = estKcal,
+                            notes = tag
+                        )
+                    )
+                    _snackbarMessage.value = "Workout logged · ~$estKcal kcal burned"
+                    return@launch
+                }
+            }
+            _snackbarMessage.value = "Workout marked completed!"
+        } else {
+            existingAll.filter { it.notes == tag }.forEach { repository.deleteWorkout(it) }
+            _snackbarMessage.value = "Workout marked remaining"
+        }
     }
 
     fun markPlanDayCompleted(dayIndex: Int) = viewModelScope.launch {
-        val weekKey = ForgeFormatters.weekKeyForDate(_currentDateKey.value)
+        val activeDate = ensureCurrentDate()
+        val weekKey = ForgeFormatters.weekKeyForDate(activeDate)
         val savedWeek = repository.prefs.trainingPlanWeekKey.first()
         val current = if (savedWeek == weekKey) {
             repository.prefs.completedPlanDaysCsv.first()
                 .split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableSet()
         } else mutableSetOf()
+        // If user previously tapped DONE and now finished a tracked workout, drop the estimate to avoid double-counting.
+        val tag = "plan_day:$weekKey:$dayIndex"
+        repository.allWorkouts.first().filter { it.notes == tag }.forEach { repository.deleteWorkout(it) }
         if (current.add(dayIndex)) {
             repository.prefs.setCompletedPlanDays(weekKey, current)
         }
