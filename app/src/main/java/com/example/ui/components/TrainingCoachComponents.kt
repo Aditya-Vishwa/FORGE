@@ -293,7 +293,8 @@ fun PlannedDayDetailCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (day.estimatedMinutes > 0) {
-                        val base = "~${day.estimatedMinutes} min · ${day.exercises.size} exercise${if (day.exercises.size == 1) "" else "s"}"
+                        val restSuffix = if (day.exercises.isNotEmpty()) " (incl. rest)" else ""
+                        val base = "~${day.estimatedMinutes} min$restSuffix · ${day.exercises.size} exercise${if (day.exercises.size == 1) "" else "s"}"
                         if (estimatedKcal > 0) "$base · ~$estimatedKcal kcal" else base
                     } else {
                         "Recovery & sleep priority"

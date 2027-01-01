@@ -410,23 +410,19 @@ class ForgeViewModel(
                 }
                 if (!alreadyLogged) {
                     val userWeight = profile.value.currentWeightKg
-                    val estKcal = EnergyBalanceCalculator.estimateCardioCalories(
-                        mode = plannedDay.recommendedMode,
-                        durationSec = plannedDay.estimatedMinutes * 60,
-                        weightKg = userWeight
-                    )
+                    val estimate = EnergyBalanceCalculator.estimatePlannedDay(plannedDay, userWeight)
                     repository.saveWorkout(
                         WorkoutSessionEntity(
                             mode = plannedDay.recommendedMode.key,
                             title = plannedDay.title,
                             dateKey = targetDateKey,
                             startTimeMs = ForgeFormatters.startTimeForDateKey(targetDateKey, activeDate),
-                            durationSec = plannedDay.estimatedMinutes * 60,
-                            caloriesBurned = estKcal,
+                            durationSec = estimate.totalSec.coerceAtLeast(60),
+                            caloriesBurned = estimate.caloriesKcal,
                             notes = tag
                         )
                     )
-                    _snackbarMessage.value = "Workout logged · ~$estKcal kcal burned"
+                    _snackbarMessage.value = "Workout logged · ~${estimate.caloriesKcal} kcal burned"
                     return@launch
                 }
             }

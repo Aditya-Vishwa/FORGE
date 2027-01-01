@@ -149,12 +149,8 @@ fun TrainScreen(
                 targetState = selectedDay,
                 label = "selected_plan_day"
             ) { day ->
-                val estimatedKcal = if (!day.isRestDay && day.estimatedMinutes > 0) {
-                    EnergyBalanceCalculator.estimateCardioCalories(
-                        mode = day.recommendedMode,
-                        durationSec = day.estimatedMinutes * 60,
-                        weightKg = profile.currentWeightKg
-                    )
+                val estimatedKcal = if (!day.isRestDay && (day.exercises.isNotEmpty() || day.estimatedMinutes > 0)) {
+                    EnergyBalanceCalculator.estimatePlannedDay(day, profile.currentWeightKg).caloriesKcal
                 } else 0
                 PlannedDayDetailCard(
                     day = day,

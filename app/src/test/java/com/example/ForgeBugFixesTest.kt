@@ -14,7 +14,18 @@ import com.example.data.local.StrengthSetEntity
 import com.example.data.local.UserProfileEntity
 import com.example.data.local.WorkoutSessionEntity
 import com.example.data.repository.ForgeRepository
+import com.example.domain.DifficultyLevel
+import com.example.domain.EnergyBalanceCalculator
+import com.example.domain.ExerciseCategory
+import com.example.domain.ExperienceLevel
+import com.example.domain.FitnessGoal
 import com.example.domain.ForgeFormatters
+import com.example.domain.PlannedExercise
+import com.example.domain.PlannedWorkoutDay
+import com.example.domain.TrainingCoachConfig
+import com.example.domain.TrainingCoachEngine
+import com.example.domain.TrainingEquipment
+import com.example.domain.TrainingMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -310,5 +321,99 @@ class ForgeBugFixesTest {
 
         assertTrue(repo.previewBackupImport("""{"app":"OTHER"}""").isFailure)
         assertTrue(repo.previewBackupImport("not json").isFailure)
+    }
+
+    @Test
+    fun `estimatePlannedDay matches exact duration and calories for Zone 2 LISS Cardio Session`() {
+        val day = PlannedWorkoutDay(
+            dayIndex = 4,
+            dayLabel = "FRI",
+            title = "Zone 2 LISS Cardio Session",
+            focusTag = "CARDIO",
+            isRestDay = false,
+            estimatedMinutes = 45,
+            intensityLabel = "MODERATE",
+            recommendedMode = TrainingMode.RUNNING,
+            coachNote = "",
+            exercises = listOf(
+                PlannedExercise(
+                    id = "fl_s1",
+                    name = "Jumping Jacks",
+                    targetMuscle = "Warm-Up",
+                    sets = 2,
+                    repsOrDuration = "45 sec",
+                    defaultRepsValue = 45,
+                    defaultRestSec = 29,
+                    instructions = "",
+                    difficulty = DifficultyLevel.BEGINNER,
+                    category = ExerciseCategory.NO_EQUIPMENT
+                ),
+                PlannedExercise(
+                    id = "fl_s2",
+                    name = "High Knees",
+                    targetMuscle = "Cadence Drill",
+                    sets = 2,
+                    repsOrDuration = "30 sec",
+                    defaultRepsValue = 30,
+                    defaultRestSec = 35,
+                    instructions = "",
+                    difficulty = DifficultyLevel.BEGINNER,
+                    category = ExerciseCategory.NO_EQUIPMENT
+                ),
+                PlannedExercise(
+                    id = "fl_s3",
+                    name = "Hip Flexor Stretch",
+                    targetMuscle = "Post-Cardio Recovery",
+                    sets = 2,
+                    repsOrDuration = "45 sec/side",
+                    defaultRepsValue = 45,
+                    defaultRestSec = 17,
+                    instructions = "",
+                    difficulty = DifficultyLevel.BEGINNER,
+                    category = ExerciseCategory.STRETCHING
+                )
+            )
+        )
+
+        val estimate = EnergyBalanceCalculator.estimatePlannedDay(day, weightKg = 94.0)
+        // Work: 2*45 + 2*30 + 2*(45*2) = 330s; Rest: 29 + 35 + 17 = 81s
+        assertEquals(330, estimate.workSec)
+        assertEquals(81, estimate.restSec)
+        assertEquals(411, estimate.totalSec)
+        assertTrue("Expected ~44 kcal @ 94kg, got ${estimate.caloriesKcal}", estimate.caloriesKcal in 40..48)
+
+        // Also verify /leg is treated as unilateral (2x duration per set)
+        val singleLegStretch = PlannedExercise(
+            id = "en_r3",
+            name = "Hamstring Stretch",
+            targetMuscle = "Cool-Down",
+            sets = 2,
+            repsOrDuration = "45 sec/leg",
+            defaultRepsValue = 45,
+            defaultRestSec = 15,
+            instructions = "",
+            difficulty = DifficultyLevel.BEGINNER,
+            category = ExerciseCategory.STRETCHING
+        )
+        assertEquals(90, EnergyBalanceCalculator.estimateExerciseWorkSecPerSet(singleLegStretch))
+    }
+
+    @Test
+    fun `generateWeeklyPlan derives estimatedMinutes from listed exercises instead of forcing durationMin`() {
+        val plan = TrainingCoachEngine.generateWeeklyPlan(
+            goal = FitnessGoal.FAT_LOSS,
+            config = TrainingCoachConfig(
+                experience = ExperienceLevel.BEGINNER,
+                equipment = TrainingEquipment.HOME,
+                daysPerWeek = 5,
+                durationMin = 45
+            ),
+            todayDayIndex = 4,
+            recentStrengthSets = emptyList()
+        )
+        val cardioDay = plan.days.first { it.title == "Zone 2 LISS Cardio Session" }
+        val (workSec, restSec) = EnergyBalanceCalculator.estimateExercisesTotalSeconds(cardioDay.exercises)
+        assertEquals(workSec + restSec, cardioDay.estimatedDurationSec)
+        assertTrue("Expected realistic duration < 15 min, got ${cardioDay.estimatedMinutes}", cardioDay.estimatedMinutes in 5..14)
     }
 }

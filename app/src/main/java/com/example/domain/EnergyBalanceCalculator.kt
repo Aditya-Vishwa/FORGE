@@ -116,6 +116,96 @@ object EnergyBalanceCalculator {
         }
         return (met * weightKg * hours).roundToInt().coerceAtLeast(1)
     }
+
+    data class PlannedDayEstimate(
+        val workSec: Int,
+        val restSec: Int,
+        val totalSec: Int,
+        val caloriesKcal: Int
+    )
+
+    private val HIGH_INTENSITY_CARDIO_EXERCISES = setOf(
+        "jumping jacks",
+        "high knees",
+        "burpees",
+        "mountain climbers",
+        "jump squats",
+        "butt kicks",
+        "skaters",
+        "plank jacks",
+        "star jumps"
+    )
+
+    fun estimateExerciseWorkSecPerSet(exercise: PlannedExercise): Int {
+        val desc = exercise.repsOrDuration.lowercase(Locale.US)
+        val isPerSide = !desc.contains("total") &&
+            Regex("/\\s*(side|leg|arm)|\\b(each|per)\\s+(side|leg|arm)\\b").containsMatchIn(desc)
+        val sideFactor = if (isPerSide) 2 else 1
+        val amount = Regex("(\\d+)").find(desc)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: exercise.defaultRepsValue.coerceAtLeast(1)
+
+        val baseSec = when {
+            desc.contains("min") -> amount * 60
+            desc.contains("sec") -> amount
+            desc.contains("total") -> (amount * 2.5).roundToInt()
+            else -> amount * 3 // controlled rep tempo (~3s/rep)
+        }
+        return (baseSec * sideFactor).coerceAtLeast(10)
+    }
+
+    fun estimateExerciseMet(exercise: PlannedExercise): Double {
+        val nameLower = exercise.name.lowercase(Locale.US)
+        return when (exercise.category) {
+            ExerciseCategory.STRETCHING -> 2.5
+            ExerciseCategory.MOBILITY -> 3.0
+            ExerciseCategory.FACE_NECK -> 1.8
+            ExerciseCategory.ABS_CORE -> 4.2
+            ExerciseCategory.STRENGTH -> 5.0
+            ExerciseCategory.CALISTHENICS -> 6.0
+            ExerciseCategory.NO_EQUIPMENT -> if (HIGH_INTENSITY_CARDIO_EXERCISES.any { it in nameLower }) 7.5 else 5.5
+        }
+    }
+
+    fun estimateExercisesTotalSeconds(exercises: List<PlannedExercise>): Pair<Int, Int> {
+        var workSec = 0
+        var restSec = 0
+        exercises.forEach { ex ->
+            val sets = ex.sets.coerceAtLeast(1)
+            workSec += estimateExerciseWorkSecPerSet(ex) * sets
+            restSec += (sets - 1) * ex.defaultRestSec.coerceAtLeast(0)
+        }
+        return workSec to restSec
+    }
+
+    fun estimatePlannedDay(day: PlannedWorkoutDay, weightKg: Double): PlannedDayEstimate {
+        if (day.isRestDay) return PlannedDayEstimate(0, 0, 0, 0)
+        val safeWeight = weightKg.coerceIn(25.0, 350.0)
+        if (day.exercises.isEmpty()) {
+            val sec = (day.estimatedMinutes.coerceAtLeast(0)) * 60
+            val kcal = if (sec > 0) estimateCardioCalories(day.recommendedMode, sec, safeWeight) else 0
+            return PlannedDayEstimate(sec, 0, sec, kcal)
+        }
+
+        var workSec = 0
+        var restSec = 0
+        var kcalTotal = 0.0
+        day.exercises.forEach { ex ->
+            val sets = ex.sets.coerceAtLeast(1)
+            val exWork = estimateExerciseWorkSecPerSet(ex) * sets
+            val exRest = (sets - 1) * ex.defaultRestSec.coerceAtLeast(0)
+            workSec += exWork
+            restSec += exRest
+            kcalTotal += estimateExerciseMet(ex) * safeWeight * (exWork / 3600.0)
+            kcalTotal += 1.5 * safeWeight * (exRest / 3600.0)
+        }
+        val totalSec = workSec + restSec
+        return PlannedDayEstimate(
+            workSec = workSec,
+            restSec = restSec,
+            totalSec = totalSec,
+            caloriesKcal = kcalTotal.roundToInt().coerceAtLeast(1)
+        )
+    }
 }
 
 object ForgeFormatters {

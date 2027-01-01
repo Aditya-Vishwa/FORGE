@@ -89,7 +89,8 @@ data class PlannedWorkoutDay(
     val coachNote: String,
     val exercises: List<PlannedExercise>,
     val isCompletedThisWeek: Boolean = false,
-    val includesDedicatedCore: Boolean = false
+    val includesDedicatedCore: Boolean = false,
+    val estimatedDurationSec: Int = estimatedMinutes * 60
 )
 
 data class OverloadTip(
@@ -244,10 +245,18 @@ object TrainingCoachEngine {
                 val adjustedExercises = base.exercises
                     .take(maxExercisesForDuration(dur, base.exercises.size))
                     .map { ex -> applyPersonalization(ex, exp, config.exerciseReplacements, overloadMap) }
+                val (workSec, restSec) = EnergyBalanceCalculator.estimateExercisesTotalSeconds(adjustedExercises)
+                val totalSec = if (adjustedExercises.isNotEmpty()) workSec + restSec else dur * 60
+                val accurateMinutes = if (adjustedExercises.isNotEmpty()) {
+                    (totalSec / 60.0).roundToInt().coerceAtLeast(1)
+                } else {
+                    dur
+                }
                 base.copy(
                     dayIndex = dayIdx,
                     dayLabel = label,
-                    estimatedMinutes = dur,
+                    estimatedMinutes = accurateMinutes,
+                    estimatedDurationSec = totalSec,
                     exercises = adjustedExercises,
                     isCompletedThisWeek = isCompleted
                 )
